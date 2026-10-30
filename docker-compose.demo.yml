@@ -252,6 +252,11 @@ services:
       SUPABASE_ANON_KEY: ${DEMO_ANON_KEY:?fehlt — npm run demo:init, Start nur per npm run demo:up}
       # einziger Weg in den Demo-Modus der App (V5: nur env "demo")
       RUNTIME_ENV: demo
+      # Platzhalter fürs Impressum (Fahrplan 42, V3) — nie echte Angaben.
+      IMPRINT_NAME: Demo Betreiber
+      IMPRINT_STREET: Demo-Straße 1
+      IMPRINT_CITY: 00000 Demo-Stadt
+      IMPRINT_EMAIL: betreiber@demo.invalid
     volumes:
       - demo_data:/usr/share/nginx/html/data:ro
     restart: unless-stopped

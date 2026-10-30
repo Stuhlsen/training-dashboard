@@ -1,0 +1,132 @@
+/* Rechtstexte (Fahrplan 42, E4): lange Lesetexte auf Glas. Farben nur über
+   Tokens (tokens.css); die Warnfarbe heißt hier "danger", weil fehlende
+   Pflichtangaben ein echtes Problem sind, keine Deko. */
+
+.legal-page {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  padding: 24px;
+}
+
+.legal-card {
+  width: 100%;
+  max-width: 760px;
+  align-self: flex-start;
+  padding: 36px clamp(20px, 4vw, 40px);
+  color: var(--ink-2);
+  font-family: var(--font-body);
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+
+.legal-back {
+  display: inline-block;
+  margin-bottom: 16px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-3);
+  text-decoration: none;
+}
+
+.legal-card h1 {
+  margin: 0 0 8px;
+  font-family: var(--font-disp);
+  font-size: 1.6rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.legal-card h2 {
+  margin: 32px 0 8px;
+  font-family: var(--font-disp);
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.legal-card h3 {
+  margin: 20px 0 6px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.legal-card p,
+.legal-card ul {
+  margin: 0 0 12px;
+}
+
+.legal-card ul {
+  padding-left: 1.2rem;
+}
+
+.legal-card a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.legal-stand {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-3);
+}
+
+.legal-toc {
+  columns: 2 220px;
+  margin: 12px 0 0;
+  font-size: 0.85rem;
+}
+
+.legal-missing {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.legal-table {
+  width: 100%;
+  margin: 0 0 12px;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.legal-table th,
+.legal-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--hair);
+  text-align: left;
+  vertical-align: top;
+}
+
+.legal-table th {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+
+.legal-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  justify-content: center;
+}
+
+.legal-links a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.legal-seal {
+  margin-top: 28px;
+  font-size: 0.8rem;
+  color: var(--ink-3);
+}

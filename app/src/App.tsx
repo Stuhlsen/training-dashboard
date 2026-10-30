@@ -7,6 +7,8 @@ import { ProtectedRoute } from "./components/ProtectedRoute";
 import { OnboardingGate } from "./features/onboarding/OnboardingGate";
 import { LoginPage } from "./features/auth/LoginPage";
 import { ContactPage } from "./features/contact/ContactPage";
+import { DatenschutzPage } from "./features/legal/DatenschutzPage";
+import { ImpressumPage } from "./features/legal/ImpressumPage";
 import { AcceptInvitePage } from "./features/onboarding/AcceptInvitePage";
 import { HeroPage } from "./features/hero/HeroPage";
 import { PlanningPage } from "./features/planning/PlanningPage";
@@ -60,6 +62,9 @@ export default function App() {
           {/* Öffentlich und außerhalb /app/*; nicht in LEGACY_PATHS, damit
               LegacyRedirect sie nicht nach /app/kontakt umschreibt (F42 E4b). */}
           <Route path="/kontakt" element={<ContactPage />} />
+          {/* Ebenso öffentlich und nicht in LEGACY_PATHS (F42 E4). */}
+          <Route path="/impressum" element={<ImpressumPage />} />
+          <Route path="/datenschutz" element={<DatenschutzPage />} />
           <Route path="/app/login" element={<LoginPage />} />
           <Route path="/app/onboarding/accept" element={<AcceptInvitePage />} />
           {/* Sichtbarkeits-Matrix E1 (docs/phase-6-konzept-sichtbarkeit.md):

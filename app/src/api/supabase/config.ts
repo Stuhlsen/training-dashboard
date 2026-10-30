@@ -15,8 +15,25 @@ declare global {
       supabaseUrl?: string;
       supabaseAnonKey?: string;
       env?: "dev" | "prod" | "demo";
+      imprint?: ImprintConfig;
     };
   }
+}
+
+/** Impressum-Angaben (Fahrplan 42, V3) aus IMPRINT_NAME/STREET/CITY/EMAIL.
+ *  Nie im Repo — nur der Entrypoint schreibt sie in config.json. Alle Felder
+ *  optional: fehlen sie, zeigt die Seite "Angaben fehlen". */
+export interface ImprintConfig {
+  name?: string;
+  street?: string;
+  city?: string;
+  email?: string;
+}
+
+/** Roh-Angaben für das Impressum; `undefined`, wenn config.json sie nicht
+ *  enthält (Dev-Server, alter Container). Die Prüfung macht core/imprint.js. */
+export function getImprintConfig(): ImprintConfig | undefined {
+  return window.__RUNTIME_CONFIG__?.imprint;
 }
 
 const SUPABASE_CONFIG: Record<string, SupabaseHostConfig> = {

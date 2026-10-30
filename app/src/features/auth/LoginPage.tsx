@@ -2,6 +2,7 @@ import { useState, type CSSProperties, type FormEvent } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../api/auth/useAuth";
 import { GlassCard } from "../../components/GlassCard";
+import { LegalLinks } from "../legal/LegalLinks";
 import type { Location } from "react-router-dom";
 import { ACCOUNT_MISSING_NOTICE } from "./login-notice";
 
@@ -162,6 +163,9 @@ export function LoginPage() {
             {submitting ? "Anmelden …" : "Anmelden"}
           </button>
         </form>
+        <p style={{ margin: "20px 0 0", textAlign: "center", fontFamily: "var(--font-mono)", fontSize: ".72rem", color: "var(--ink-3)" }}>
+          <LegalLinks />
+        </p>
       </GlassCard>
     </div>
   );

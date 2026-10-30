@@ -20,6 +20,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
+import { Link } from "react-router-dom";
+import { LegalLinks } from "../legal/LegalLinks";
 import { loadDemoDataset } from "../../api/demo-pipeline";
 import { addToWaitlist } from "../../api/supabase/waitlist";
 import { TraceCard, type TraceLaneConfig } from "../../charts/TraceCard";
@@ -593,7 +595,11 @@ function WaitlistSection() {
               />
               <span>
                 Ich willige ein, dass meine E-Mail-Adresse für die Warteliste gespeichert und
-                ich über den Start benachrichtigt werde.
+                ich über den Start benachrichtigt werde. Mehr dazu in der{" "}
+                <Link to="/datenschutz" target="_blank" rel="noopener noreferrer">
+                  Datenschutzerklärung
+                </Link>
+                .
               </span>
             </label>
             {status === "error" && (
@@ -613,7 +619,7 @@ function WaitlistSection() {
 
         <p className="landing-waitlist__privacy">
           Deine Adresse wird nur für die Benachrichtigung genutzt. Auf Wunsch löschen wir sie
-          wieder.
+          wieder. <LegalLinks />
         </p>
 
         <div className="landing-waitlist__who">

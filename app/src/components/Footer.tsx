@@ -5,6 +5,7 @@ import { useAthleteConfig } from "../api/hooks/useAthleteConfig";
 // ist ein reiner localStorage-Hook ohne I/O, kein Unterschied zur
 // auth-Ausnahme in EnvBadge.tsx/Layout.tsx/ProtectedRoute.tsx.
 import { useActiveAthlete } from "../api/hooks/useActiveAthlete";
+import { LegalLinks } from "../features/legal/LegalLinks";
 
 /** App-Version + Build-Datum + Datenquelle des aktiven Athleten unten auf
  *  jeder Seite (Issue #6, Datenquelle ergänzt per Review-Kommentar
@@ -61,6 +62,8 @@ export function Footer() {
           CC BY 4.0
         </a>
         ) · Hintergrundbilder: KI-generiert
+        <br />
+        <LegalLinks />
       </span>
     </footer>
   );
