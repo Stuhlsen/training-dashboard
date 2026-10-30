@@ -26,6 +26,7 @@ import { ENV } from "./env.js";
 import { fetchJson } from "./http.js";
 import { log } from "./log.js";
 import { tanakaHrMax } from "./hr.js";
+import { selectParam } from "./sync-db-contract.js";
 
 /** Anzeigename (profiles.display_name in Supabase) → interne Athleten-ID.
  *  Spiegel von app/src/config.ts::ATHLETES[].name — bei einem neuen Athleten
@@ -46,7 +47,7 @@ export const NAME_TO_SLUG = {
 };
 
 const SLUG_BY_LC = new Map(
-  Object.entries(NAME_TO_SLUG).map(([name, slug]) => [name.trim().toLowerCase(), slug]),
+  Object.entries(NAME_TO_SLUG).map(([name, slug]) => [name.trim().toLowerCase(), slug])
 );
 
 /** Schlüssel der Bestandsathleten (deren Dateien rides*.json bleiben bis E5). */
@@ -77,7 +78,7 @@ async function getOrThrow(url, key, label) {
   const data = await fetchJson(
     url,
     { headers: { apikey: key, Authorization: `Bearer ${key}` } },
-    { label },
+    { label }
   );
   if (data == null) {
     throw new Error(`${label}: fehlgeschlagen (Details im Log oben) — Sync bricht ab`);
@@ -116,19 +117,21 @@ export async function loadSyncConfig() {
 
   const rows = await getOrThrow(
     `${ENV.SUPABASE_URL}/rest/v1/athlete_sync_config` +
-      `?select=profile_id,athlete_key,intervals_api_key,intervals_athlete_id,weather_lat,weather_lon`,
+      `?select=${selectParam("athlete_sync_config")}`,
     key,
     "athlete_sync_config: Abruf"
   );
   const profiles = await getOrThrow(
-    `${ENV.SUPABASE_URL}/rest/v1/profiles?select=id,display_name,ftp_public,plan_offset_weeks,birthdate,resting_hr,hr_max,sports`,
+    `${ENV.SUPABASE_URL}/rest/v1/profiles?select=${selectParam("profiles")}`,
     key,
     "profiles: Abruf"
   );
   const nameById = new Map(profiles.map((p) => [p.id, p.display_name]));
   // profiles.sports (Fahrplan 21) — steuert bei Accounts ohne festen Platz,
   // welche Aktivitätstypen der Sync holt. Fehlt der Wert: nur Rad.
-  const sportsById = new Map(profiles.map((p) => [p.id, Array.isArray(p.sports) ? p.sports : null]));
+  const sportsById = new Map(
+    profiles.map((p) => [p.id, Array.isArray(p.sports) ? p.sports : null])
+  );
   // profiles.ftp_public (Migration 0025) — steuert das FTP-Gating im Sync.
   const ftpPublicById = new Map(profiles.map((p) => [p.id, p.ftp_public !== false]));
   // profiles.plan_offset_weeks (Migration 0026) — Ganzwochen-Verschiebung der
@@ -186,7 +189,8 @@ export async function loadSyncConfig() {
       // hrMax: GEMESSENER Wert (profiles.hr_max, Fahrplan 17 E2) vor der
       // Tanaka-Schätzung aus dem Geburtsdatum — Muster ftpMeasured vor eFTP.
       hrMax: row.profile_id
-        ? (measuredHrMaxById.get(row.profile_id) ?? tanakaHrMax(birthdateById.get(row.profile_id) ?? null, todayISO))
+        ? (measuredHrMaxById.get(row.profile_id) ??
+          tanakaHrMax(birthdateById.get(row.profile_id) ?? null, todayISO))
         : null,
       hrRest: row.profile_id ? (restingHrById.get(row.profile_id) ?? null) : null,
       // profiles.sports — null ohne Profil-Zeile bzw. ohne Wert.

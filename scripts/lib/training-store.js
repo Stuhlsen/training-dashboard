@@ -27,6 +27,8 @@
    (intervals.js gibt bei Fehlern [] zurück) und darf nichts leeren.
    ============================================================ */
 
+import { selectParam } from "./sync-db-contract.js";
+
 const ROW_CHUNK = 100;
 const DELETE_CHUNK = 50;
 const PAGE = 1000;
@@ -201,7 +203,7 @@ async function existingKeys(request, table, keyCol, dateCol, profileId, window) 
   for (let offset = 0; ; offset += PAGE) {
     const page = await request(
       "GET",
-      `/rest/v1/${table}?${filter}&select=${keyCol}&order=${keyCol}&limit=${PAGE}&offset=${offset}`
+      `/rest/v1/${table}?${filter}&select=${selectParam(table)}&order=${keyCol}&limit=${PAGE}&offset=${offset}`
     );
     out.push(...(page ?? []).map((r) => r[keyCol]));
     if (!page || page.length < PAGE) return out;

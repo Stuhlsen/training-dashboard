@@ -13,6 +13,7 @@
 
 import { ENV } from "./env.js";
 import { fetchJson } from "./http.js";
+import { selectParam } from "./sync-db-contract.js";
 
 /**
  * @param {Array<{kind?:string|null, targetValue?:number|null, createdAt?:string|null}>} goals
@@ -44,7 +45,7 @@ export function pickFtpGoal(goals) {
 export async function loadFtpGoal({ profileId, serviceRoleKey } = {}) {
   if (!profileId || !serviceRoleKey || !ENV.SUPABASE_URL) return null;
   const rows = await fetchJson(
-    `${ENV.SUPABASE_URL}/rest/v1/goals?athlete_id=eq.${profileId}&is_active=eq.true&select=kind,target_value,created_at&order=created_at.asc`,
+    `${ENV.SUPABASE_URL}/rest/v1/goals?athlete_id=eq.${profileId}&is_active=eq.true&select=${selectParam("goals")}&order=created_at.asc`,
     { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } },
     { label: "goals: Abruf (service_role)" }
   );

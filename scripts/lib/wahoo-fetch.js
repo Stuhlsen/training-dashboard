@@ -32,6 +32,7 @@ import { URLSearchParams } from "node:url";
 import { ENV } from "./env.js";
 import { log } from "./log.js";
 import { WAHOO_FILE_1, writeOutput } from "./output.js";
+import { selectParam } from "./sync-db-contract.js";
 
 const API = "https://api.wahooligan.com";
 const WINDOW_DAYS = 30;
@@ -113,7 +114,7 @@ function loadKnownRides(file) {
 async function readTokenRow(ctx) {
   const url =
     `${ctx.supabaseUrl}/rest/v1/athlete_wahoo_tokens?profile_id=eq.${encodeURIComponent(ctx.profileId)}` +
-    `&select=access_token,refresh_token,expires_at,scope`;
+    `&select=${selectParam("athlete_wahoo_tokens")}`;
   const res = await request(ctx.fetchImpl, url, { headers: ctx.serviceHeaders });
   if (!res?.ok) return undefined;
   const rows = await res.json();

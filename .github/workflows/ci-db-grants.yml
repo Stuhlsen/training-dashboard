@@ -1,0 +1,70 @@
+# CI: Hat service_role jedes Recht, das der Sync braucht? (Fahrplan 42 E2)
+# Fehlt ein Grant (Lesen oder Schreiben), fiel das bisher erst in Produktion
+# auf. Hier läuft ein frisch migrierter Self-Host-Postgres und
+# scripts/ci/check-db-grants.js prüft jeden Eintrag aus
+# scripts/lib/sync-db-contract.js per has_column_privilege / has_table_privilege.
+#
+# BLOCKIEREND: In GitHub unter Settings → Branches → Regeln für main den Check
+# "Grants (service_role)" als Required Check eintragen (macht Alex selbst).
+#
+# db-init ist Pflicht: ohne es gibt das supabase/postgres-Image service_role per
+# Default-Privilegien ALLE Rechte → die Prüfung wäre immer grün (falsches Grün).
+# `docker compose run migrate` startet db-init und storage-init als Abhängigkeit.
+name: CI DB Grants
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/**"
+      - "scripts/**"
+      - "admin-api/**"
+      - ".github/workflows/ci-db-grants.yml"
+  pull_request:
+    paths:
+      - "supabase/**"
+      - "scripts/**"
+      - "admin-api/**"
+      - ".github/workflows/ci-db-grants.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  grants:
+    name: Grants (service_role)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COMPOSE_PROJECT_NAME: ci-db-grants
+      COMPOSE_ENV_FILE: ${{ runner.temp }}/ci-db-grants.env
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # Nur Wegwerf-Werte für den kurzlebigen CI-Stack, keine echten Secrets.
+      - name: Env-Datei für den Compose-Stack
+        run: |
+          {
+            echo "POSTGRES_PASSWORD=ci-postgres-password"
+            echo "JWT_SECRET=ci-jwt-secret-with-at-least-32-characters"
+            echo "AUTHENTICATOR_PASSWORD=ci-authenticator-password"
+            echo "AUTH_ADMIN_PASSWORD=ci-auth-admin-password"
+          } > "$COMPOSE_ENV_FILE"
+
+      - name: Datenbank hochfahren und migrieren (postgres, db-init, storage-init, migrate)
+        run: docker compose --env-file "$COMPOSE_ENV_FILE" -f docker-compose.selfhost.yml run --rm --build migrate
+
+      - name: Grants prüfen
+        run: |
+          node scripts/ci/check-db-grants.js --sql \
+            | docker compose --env-file "$COMPOSE_ENV_FILE" -f docker-compose.selfhost.yml exec -T postgres \
+                psql -U supabase_admin -d postgres -At -v ON_ERROR_STOP=1 \
+            | node scripts/ci/check-db-grants.js --eval
+
+      - name: Stack entfernen
+        if: always()
+        run: docker compose --env-file "$COMPOSE_ENV_FILE" -f docker-compose.selfhost.yml down -v

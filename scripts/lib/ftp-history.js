@@ -15,6 +15,7 @@
 import { ENV } from "./env.js";
 import { fetchJson } from "./http.js";
 import { log } from "./log.js";
+import { selectParam } from "./sync-db-contract.js";
 
 /**
  * Zu einem Fahrtdatum gültige FTP aus einer Historie ermitteln: der
@@ -61,7 +62,9 @@ export function ftpAt(history, dateISO, fallbackFtp) {
  */
 export async function loadFtpHistory({ profileId, serviceRoleKey, email, password } = {}) {
   const mapRows = (rows) =>
-    !rows ? [] : rows.map((r) => ({ ftpWatt: r.ftp_watt, validFrom: r.valid_from, source: r.source }));
+    !rows
+      ? []
+      : rows.map((r) => ({ ftpWatt: r.ftp_watt, validFrom: r.valid_from, source: r.source }));
 
   if (serviceRoleKey && !profileId) {
     log.warn(
@@ -72,7 +75,7 @@ export async function loadFtpHistory({ profileId, serviceRoleKey, email, passwor
 
   if (profileId && serviceRoleKey && ENV.SUPABASE_URL) {
     const rows = await fetchJson(
-      `${ENV.SUPABASE_URL}/rest/v1/ftp_history?profile_id=eq.${profileId}&select=ftp_watt,valid_from,source&order=valid_from.asc`,
+      `${ENV.SUPABASE_URL}/rest/v1/ftp_history?profile_id=eq.${profileId}&select=${selectParam("ftp_history")}&order=valid_from.asc`,
       { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } },
       { label: "ftp_history: Abruf (service_role)" }
     );
@@ -94,7 +97,7 @@ export async function loadFtpHistory({ profileId, serviceRoleKey, email, passwor
   if (!signIn) return [];
 
   const rows = await fetchJson(
-    `${ENV.SUPABASE_URL}/rest/v1/ftp_history?profile_id=eq.${signIn.user.id}&select=ftp_watt,valid_from,source&order=valid_from.asc`,
+    `${ENV.SUPABASE_URL}/rest/v1/ftp_history?profile_id=eq.${signIn.user.id}&select=${selectParam("ftp_history")}&order=valid_from.asc`,
     { headers: { apikey: ENV.SUPABASE_ANON_KEY, Authorization: `Bearer ${signIn.access_token}` } },
     { label: "ftp_history: Abruf" }
   );

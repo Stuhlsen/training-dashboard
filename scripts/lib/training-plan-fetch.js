@@ -25,8 +25,7 @@
 
 import { ENV } from "./env.js";
 import { fetchJson } from "./http.js";
-
-const SELECT_COLS = "id,is_active,start_date,end_date,week_model";
+import { selectParam } from "./sync-db-contract.js";
 
 /**
  * Roh-Zeile (PostgREST) -> schlanke Shape für generate-data.js.
@@ -60,9 +59,9 @@ export async function loadActiveTrainingPlan({ profileId, serviceRoleKey } = {})
   const rows = await fetchJson(
     `${ENV.SUPABASE_URL}/rest/v1/training_plans` +
       `?athlete_id=eq.${profileId}&is_active=eq.true` +
-      `&select=${SELECT_COLS}&order=created_at.desc&limit=1`,
+      `&select=${selectParam("training_plans")}&order=created_at.desc&limit=1`,
     { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } },
-    { label: "training_plans: aktive Zeile (service_role)" },
+    { label: "training_plans: aktive Zeile (service_role)" }
   );
   if (!rows || !rows.length) return null;
   return toPlanSummary(rows[0]);

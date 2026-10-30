@@ -24,9 +24,7 @@
 
 import { ENV } from "./env.js";
 import { log } from "./log.js";
-
-const SELECT_COLS =
-  "id,planned_date,moved_from_date,sort_order,title,workout_type,workout_structure,status,sport";
+import { selectParam } from "./sync-db-contract.js";
 
 /** Eine plan_cards-Zeile (PostgREST-Spaltennamen) auf die schlanke Shape
  *  mappen, die core/compliance-match.js braucht.
@@ -159,14 +157,16 @@ export async function loadPlanCards(
   }
   const cardsUrl = (athleteId, apikey, token) =>
     fetch(
-      `${ENV.SUPABASE_URL}/rest/v1/plan_cards?athlete_id=eq.${athleteId}&planned_date=gte.${fromDate}&select=${SELECT_COLS}&order=planned_date.asc,sort_order.asc`,
+      `${ENV.SUPABASE_URL}/rest/v1/plan_cards?athlete_id=eq.${athleteId}&planned_date=gte.${fromDate}&select=${selectParam("plan_cards")}&order=planned_date.asc,sort_order.asc`,
       { headers: { apikey, Authorization: `Bearer ${token}` } }
     );
   try {
     if (profileId && serviceRoleKey) {
       const res = await cardsUrl(profileId, serviceRoleKey, serviceRoleKey);
       if (!res.ok) {
-        log.warn(`plan_cards: Abruf fehlgeschlagen (HTTP ${res.status}) — keine Compliance-Auswertung`);
+        log.warn(
+          `plan_cards: Abruf fehlgeschlagen (HTTP ${res.status}) — keine Compliance-Auswertung`
+        );
         return [];
       }
       return toRideCards(await res.json());
@@ -179,13 +179,17 @@ export async function loadPlanCards(
       body: JSON.stringify({ email, password }),
     });
     if (!signIn.ok) {
-      log.warn(`plan_cards: Supabase-Login fehlgeschlagen (HTTP ${signIn.status}) — keine Compliance-Auswertung`);
+      log.warn(
+        `plan_cards: Supabase-Login fehlgeschlagen (HTTP ${signIn.status}) — keine Compliance-Auswertung`
+      );
       return [];
     }
     const { access_token: token, user } = await signIn.json();
     const res = await cardsUrl(user.id, ENV.SUPABASE_ANON_KEY, token);
     if (!res.ok) {
-      log.warn(`plan_cards: Abruf fehlgeschlagen (HTTP ${res.status}) — keine Compliance-Auswertung`);
+      log.warn(
+        `plan_cards: Abruf fehlgeschlagen (HTTP ${res.status}) — keine Compliance-Auswertung`
+      );
       return [];
     }
     return toRideCards(await res.json());
