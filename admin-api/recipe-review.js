@@ -9,6 +9,7 @@
 // Daumen (recipe_votes) bleiben bei der Entscheidung stehen — die View blendet das
 // Rezept danach aus.
 const { fetchJson, writeAuditLog } = require("./users.js");
+const { selectParam } = require("./db-contract");
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_REASON_CHARS = 500;
@@ -48,7 +49,7 @@ async function decideRecipe(recipeId, decision, reason, actorId, env, fetchImpl 
   let rows;
   try {
     rows = await fetchJson(
-      `${env.POSTGREST_INTERNAL_URL}/recipes?id=eq.${recipeId}&select=id,status,submitted_by`,
+      `${env.POSTGREST_INTERNAL_URL}/recipes?id=eq.${recipeId}&select=${selectParam("recipes")}`,
       env,
       fetchImpl,
       "PostgREST"

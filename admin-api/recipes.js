@@ -23,6 +23,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { selectParam } = require("./db-contract");
 
 const LIB_DIR = path.join(__dirname, "..", "scripts", "lib");
 
@@ -291,7 +292,7 @@ const httpFailure = (what, status) => ({
 /** Ist der Einreicher ein verifizierter Autor? (Migration 0071) Liefert { verified } oder { error }. */
 async function isVerifiedAuthor(sub, env, fetchImpl) {
   const res = await fetchImpl(
-    `${env.POSTGREST_INTERNAL_URL}/profiles?id=eq.${encodeURIComponent(sub)}&select=is_verified_author`,
+    `${env.POSTGREST_INTERNAL_URL}/profiles?id=eq.${encodeURIComponent(sub)}&select=${selectParam("profiles_verified_author")}`,
     { headers: serviceHeaders(env) }
   );
   if (!res.ok) return { error: httpFailure("PostgREST", res.status) };
@@ -309,7 +310,7 @@ const inMealPlans = () => ({
 
 /** Liegt das Rezept in irgendeinem Essensplan? (meal_plan_entries.recipe_id: on delete restrict, 0064) */
 async function isInMealPlan(id, env, fetchImpl) {
-  const res = await fetchImpl(`${env.POSTGREST_INTERNAL_URL}/meal_plan_entries?recipe_id=eq.${id}&select=id&limit=1`, {
+  const res = await fetchImpl(`${env.POSTGREST_INTERNAL_URL}/meal_plan_entries?recipe_id=eq.${id}&select=${selectParam("meal_plan_entries")}&limit=1`, {
     headers: serviceHeaders(env),
   });
   if (!res.ok) return { error: httpFailure("PostgREST", res.status) };
@@ -320,7 +321,7 @@ async function isInMealPlan(id, env, fetchImpl) {
 async function countOpenRecipes(sub, env, fetchImpl) {
   const url =
     `${env.POSTGREST_INTERNAL_URL}/recipes?submitted_by=eq.${encodeURIComponent(sub)}` +
-    `&status=eq.pending&select=id&limit=${LIMITS.openRecipes + 1}`;
+    `&status=eq.pending&select=${selectParam("recipes_open")}&limit=${LIMITS.openRecipes + 1}`;
   const res = await fetchImpl(url, { headers: serviceHeaders(env) });
   if (!res.ok) return { error: httpFailure("PostgREST", res.status) };
   const rows = await res.json();
@@ -421,7 +422,7 @@ async function checkOwnRecipe(id, sub, env, fetchImpl, notPendingMessage) {
   let rows;
   try {
     const res = await fetchImpl(
-      `${env.POSTGREST_INTERNAL_URL}/recipes?id=eq.${id}&select=id,submitted_by,status`,
+      `${env.POSTGREST_INTERNAL_URL}/recipes?id=eq.${id}&select=${selectParam("recipes")}`,
       { headers: serviceHeaders(env) }
     );
     if (!res.ok) return httpFailure("PostgREST", res.status);
@@ -554,7 +555,7 @@ async function submitIngredientRequest(body, sub, env, fetchImpl = fetch) {
   try {
     res = await fetchImpl(
       `${env.POSTGREST_INTERNAL_URL}/ingredient_requests?requested_by=eq.${encodeURIComponent(sub)}` +
-        `&select=id&limit=${LIMITS.ingredientRequests}`,
+        `&select=${selectParam("ingredient_requests")}&limit=${LIMITS.ingredientRequests}`,
       { headers: serviceHeaders(env) }
     );
     if (!res.ok) return httpFailure("PostgREST", res.status);

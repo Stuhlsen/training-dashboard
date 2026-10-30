@@ -7,6 +7,7 @@
 
 const crypto = require("node:crypto");
 const { requireAdmin } = require("./auth.js");
+const { selectParam } = require("./db-contract");
 
 const AUTHORIZE_URL = "https://api.wahooligan.com/oauth/authorize";
 const TOKEN_URL = "https://api.wahooligan.com/oauth/token";
@@ -102,14 +103,14 @@ function serviceHeaders(env, extra = {}) {
   return { Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, ...extra };
 }
 
-function tokenRowUrl(env, profileId, select) {
+function tokenRowUrl(env, profileId, contractName) {
   const base = `${env.POSTGREST_INTERNAL_URL}/athlete_wahoo_tokens?profile_id=eq.${encodeURIComponent(profileId)}`;
-  return select ? `${base}&select=${select}` : base;
+  return contractName ? `${base}&select=${selectParam(contractName)}` : base;
 }
 
 /** Eine Zeile (oder null). Wirft bei Netz-/HTTP-Fehler. */
-async function readTokenRow(env, profileId, select, fetchImpl) {
-  const res = await fetchImpl(tokenRowUrl(env, profileId, select), { headers: serviceHeaders(env) });
+async function readTokenRow(env, profileId, contractName, fetchImpl) {
+  const res = await fetchImpl(tokenRowUrl(env, profileId, contractName), { headers: serviceHeaders(env) });
   if (!res.ok) throw new Error(`PostgREST antwortete mit ${res.status}`);
   const rows = await res.json();
   return Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
@@ -212,7 +213,7 @@ async function handleCallback(res, url, env, config, fetchImpl, now) {
 async function handleStatus(res, env, profileId, fetchImpl) {
   let row;
   try {
-    row = await readTokenRow(env, profileId, "scope,expires_at", fetchImpl);
+    row = await readTokenRow(env, profileId, "wahoo_status", fetchImpl);
   } catch {
     return sendError(res, 502, { code: "NETWORK", message: "PostgREST nicht erreichbar" });
   }
@@ -241,7 +242,7 @@ async function revokeAtWahoo(accessToken, fetchImpl) {
 async function handleDisconnect(res, env, profileId, fetchImpl) {
   let row;
   try {
-    row = await readTokenRow(env, profileId, "access_token", fetchImpl);
+    row = await readTokenRow(env, profileId, "wahoo_access_token", fetchImpl);
   } catch {
     return sendError(res, 502, { code: "NETWORK", message: "PostgREST nicht erreichbar" });
   }

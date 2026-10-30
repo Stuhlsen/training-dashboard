@@ -4,6 +4,9 @@
 # scripts/ci/check-db-grants.js prüft jeden Eintrag aus
 # scripts/lib/sync-db-contract.js per has_column_privilege / has_table_privilege.
 #
+# Geprüft werden beide Verträge: scripts/lib/sync-db-contract.js (Sync) und
+# admin-api/db-contract.js (Fahrplan 42 E3).
+#
 # BLOCKIEREND: In GitHub unter Settings → Branches → Regeln für main den Check
 # "Grants (service_role)" als Required Check eintragen (macht Alex selbst).
 #
@@ -12,20 +15,13 @@
 # `docker compose run migrate` startet db-init und storage-init als Abhängigkeit.
 name: CI DB Grants
 
+# Kein Pfadfilter auf Workflow-Ebene: als Required Check bliebe der Job bei PRs
+# ohne Pfadtreffer ewig "pending" und blockierte den Merge. Er läuft immer;
+# der Schritt "Betroffene Pfade" entscheidet, ob die teuren Schritte laufen.
 on:
   push:
     branches: [main]
-    paths:
-      - "supabase/**"
-      - "scripts/**"
-      - "admin-api/**"
-      - ".github/workflows/ci-db-grants.yml"
   pull_request:
-    paths:
-      - "supabase/**"
-      - "scripts/**"
-      - "admin-api/**"
-      - ".github/workflows/ci-db-grants.yml"
 
 permissions:
   contents: read
@@ -40,13 +36,45 @@ jobs:
       COMPOSE_ENV_FILE: ${{ runner.temp }}/ci-db-grants.env
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Vergleich gegen die Basis (PR: Base-Commit, Push: Stand vor dem Push).
+      # Fehlt die Basis (neuer Branch, erster Push), lieber prüfen als überspringen.
+      - name: Betroffene Pfade
+        id: scope
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          base="${PR_BASE_SHA:-$PUSH_BEFORE_SHA}"
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "Keine Basis gefunden, Prüfung läuft."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Erst in eine Variable: scheitert git diff, gilt das als "Prüfung läuft", nicht als "nichts geändert".
+          if ! changed="$(git diff --name-only "$base" HEAD)"; then
+            echo "Diff nicht lesbar, Prüfung läuft."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if echo "$changed" | grep -Eq '^(supabase/|scripts/|admin-api/|\.github/workflows/ci-db-grants\.yml$)'; then
+            echo "Pfad betroffen, Prüfung läuft."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Kein Pfad aus supabase/, scripts/, admin-api/ betroffen, Prüfung entfällt."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/setup-node@v7
+        if: steps.scope.outputs.run == 'true'
         with:
           node-version: 24
 
       # Nur Wegwerf-Werte für den kurzlebigen CI-Stack, keine echten Secrets.
       - name: Env-Datei für den Compose-Stack
+        if: steps.scope.outputs.run == 'true'
         run: |
           {
             echo "POSTGRES_PASSWORD=ci-postgres-password"
@@ -56,9 +84,11 @@ jobs:
           } > "$COMPOSE_ENV_FILE"
 
       - name: Datenbank hochfahren und migrieren (postgres, db-init, storage-init, migrate)
+        if: steps.scope.outputs.run == 'true'
         run: docker compose --env-file "$COMPOSE_ENV_FILE" -f docker-compose.selfhost.yml run --rm --build migrate
 
       - name: Grants prüfen
+        if: steps.scope.outputs.run == 'true'
         run: |
           node scripts/ci/check-db-grants.js --sql \
             | docker compose --env-file "$COMPOSE_ENV_FILE" -f docker-compose.selfhost.yml exec -T postgres \
@@ -66,5 +96,5 @@ jobs:
             | node scripts/ci/check-db-grants.js --eval
 
       - name: Stack entfernen
-        if: always()
+        if: always() && steps.scope.outputs.run == 'true'
         run: docker compose --env-file "$COMPOSE_ENV_FILE" -f docker-compose.selfhost.yml down -v

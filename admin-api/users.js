@@ -8,6 +8,8 @@
 // verifizierte Autoren veroeffentlichen Rezepte ohne Admin-Freigabe. Die Aktion steht im
 // Audit-Log (Migration 0072) und wird VOR der Aenderung aufgezeichnet.
 
+const { selectParam } = require("./db-contract");
+
 async function fetchJson(url, env, fetchImpl, label, init = {}) {
   let res;
   try {
@@ -59,19 +61,19 @@ async function listUsers(env, fetchImpl = fetch) {
     [usersBody, profiles, planCardRows, syncConfigRows] = await Promise.all([
       fetchJson(`${env.GOTRUE_INTERNAL_URL}/admin/users`, env, fetchImpl, "GoTrue"),
       fetchJson(
-        `${env.POSTGREST_INTERNAL_URL}/profiles?select=id,display_name,has_password,role,is_admin,is_verified_author,updated_at`,
+        `${env.POSTGREST_INTERNAL_URL}/profiles?select=${selectParam("profiles_list")}`,
         env,
         fetchImpl,
         "PostgREST"
       ),
       fetchJson(
-        `${env.POSTGREST_INTERNAL_URL}/plan_cards?select=athlete_id,updated_at&order=updated_at.desc`,
+        `${env.POSTGREST_INTERNAL_URL}/plan_cards?select=${selectParam("plan_cards_updated")}&order=updated_at.desc`,
         env,
         fetchImpl,
         "PostgREST"
       ),
       fetchJson(
-        `${env.POSTGREST_INTERNAL_URL}/athlete_sync_config?select=profile_id,updated_at&order=updated_at.desc`,
+        `${env.POSTGREST_INTERNAL_URL}/athlete_sync_config?select=${selectParam("athlete_sync_config_updated")}&order=updated_at.desc`,
         env,
         fetchImpl,
         "PostgREST"
@@ -213,7 +215,7 @@ async function setVerifiedAuthor(userId, value, actorId, env, fetchImpl = fetch)
   let rows;
   try {
     rows = await fetchJson(
-      `${env.POSTGREST_INTERNAL_URL}/profiles?id=eq.${userId}&select=id`,
+      `${env.POSTGREST_INTERNAL_URL}/profiles?id=eq.${userId}&select=${selectParam("profiles_id")}`,
       env,
       fetchImpl,
       "PostgREST"
@@ -274,7 +276,7 @@ async function deleteUser(userId, confirmEmail, actorId, env, fetchImpl = fetch)
   let profileRows = [];
   try {
     profileRows = await fetchJson(
-      `${env.POSTGREST_INTERNAL_URL}/profiles?id=eq.${userId}&select=display_name,role,is_admin`,
+      `${env.POSTGREST_INTERNAL_URL}/profiles?id=eq.${userId}&select=${selectParam("profiles_audit")}`,
       env,
       fetchImpl,
       "PostgREST"
@@ -345,7 +347,7 @@ async function resendUserLink(userId, actorId, env, fetchImpl = fetch) {
   let profileRows;
   try {
     profileRows = await fetchJson(
-      `${env.POSTGREST_INTERNAL_URL}/profiles?id=eq.${userId}&select=has_password`,
+      `${env.POSTGREST_INTERNAL_URL}/profiles?id=eq.${userId}&select=${selectParam("profiles_has_password")}`,
       env,
       fetchImpl,
       "PostgREST"

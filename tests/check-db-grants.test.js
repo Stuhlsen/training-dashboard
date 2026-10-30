@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { buildChecks, buildSql, evaluate } from "../scripts/ci/check-db-grants.js";
+import { buildChecks, buildSql, evaluate, CONTRACTS } from "../scripts/ci/check-db-grants.js";
 
 const CONTRACT = {
   a: {
@@ -69,5 +69,16 @@ describe("evaluate", () => {
     const r = evaluate(checks, "");
     assert.equal(r.ok, false);
     assert.deepEqual(r.failed, ["test: t_b.x SELECT"]);
+  });
+});
+
+describe("CONTRACTS", () => {
+  it("reads both the sync and the admin-api contract", () => {
+    assert.deepEqual(Object.keys(CONTRACTS), ["sync", "admin-api"]);
+    const labels = buildChecks(CONTRACTS).map((c) => c.label);
+    assert.ok(labels.some((l) => l.startsWith("sync: ")));
+    assert.ok(labels.some((l) => l.startsWith("admin-api: ")));
+    assert.ok(!labels.includes("admin-api: admin_audit_log DELETE"));
+    assert.ok(labels.includes("admin-api: recipe_comments DELETE"));
   });
 });

@@ -14,17 +14,22 @@
    --sql   gibt eine SQL-Abfrage aus: je Prüfung eine Zeile "label|t" / "label|f"
    --eval  liest diese Zeilen von stdin, Exit 1 bei "f" oder fehlenden Zeilen
 
-   Weiterer Vertrag (z. B. admin-api in E3): in CONTRACTS eintragen.
+   Verträge: scripts/lib/sync-db-contract.js (sync) und
+   admin-api/db-contract.js (admin-api). Weiterer Vertrag: in CONTRACTS eintragen.
    ============================================================ */
 
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { SYNC_DB_CONTRACT } from "../lib/sync-db-contract.js";
+
+// admin-api ist CommonJS (admin-api/package.json), dieses Skript ESM.
+const { ADMIN_API_DB_CONTRACT } = createRequire(import.meta.url)("../../admin-api/db-contract.js");
 
 const ROLE = "service_role";
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 
 /** Verträge, die geprüft werden: Name (Präfix im Label) → Vertrag. */
-const CONTRACTS = { sync: SYNC_DB_CONTRACT };
+export const CONTRACTS = { sync: SYNC_DB_CONTRACT, "admin-api": ADMIN_API_DB_CONTRACT };
 
 const ident = (s) => {
   if (!IDENT.test(s)) throw new Error(`check-db-grants: ungültiger Bezeichner "${s}"`);

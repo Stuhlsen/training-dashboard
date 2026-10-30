@@ -8,6 +8,7 @@
 // Ein Audit-Eintrag dokumentiert daher einen VERSUCH (wie bei decideRecipe): löscht der Schreiber den
 // Kommentar im selben Moment selbst, steht der Eintrag trotz 404 im Log.
 const { fetchJson, writeAuditLog } = require("./users.js");
+const { selectParam } = require("./db-contract");
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -22,7 +23,7 @@ async function deleteRecipeComment(commentId, actorId, env, fetchImpl = fetch) {
   let rows;
   try {
     rows = await fetchJson(
-      `${env.POSTGREST_INTERNAL_URL}/recipe_comments?id=eq.${commentId}&select=id,recipe_id,athlete_id`,
+      `${env.POSTGREST_INTERNAL_URL}/recipe_comments?id=eq.${commentId}&select=${selectParam("recipe_comments")}`,
       env,
       fetchImpl,
       "PostgREST"
