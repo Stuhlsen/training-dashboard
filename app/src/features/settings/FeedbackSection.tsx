@@ -12,6 +12,7 @@ import { useState } from "react";
 import { submitFeedback } from "../../api/supabase/feedback";
 import { useAuthUserId } from "../../api/hooks/useSession";
 import type { ResultError } from "../../api/types";
+import { FEEDBACK_TOPICS } from "../../core/contact.js";
 import { SECTION_STYLE, LABEL_STYLE, ERROR_STYLE } from "./section-styles";
 
 const TEXTAREA_STYLE = {
@@ -52,6 +53,7 @@ function translateError(error: ResultError): string {
 
 export function FeedbackSection() {
   const athleteId = useAuthUserId();
+  const [topic, setTopic] = useState(FEEDBACK_TOPICS[0].id);
   const [message, setMessage] = useState("");
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +65,7 @@ export function FeedbackSection() {
     setIsPending(true);
     setError(null);
     setSent(false);
-    const result = await submitFeedback(athleteId, message.trim());
+    const result = await submitFeedback(athleteId, message.trim(), topic);
     setIsPending(false);
     if (!result.ok) {
       setError(translateError(result.error));
@@ -76,6 +78,24 @@ export function FeedbackSection() {
   return (
     <div style={SECTION_STYLE}>
       <form onSubmit={(e) => void handleSubmit(e)} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <label style={LABEL_STYLE}>
+          Thema
+          <select
+            value={topic}
+            disabled={isPending}
+            onChange={(e) => {
+              setTopic(e.target.value);
+              setSent(false);
+            }}
+            style={{ ...TEXTAREA_STYLE, minHeight: 0, resize: "none" }}
+          >
+            {FEEDBACK_TOPICS.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <label style={LABEL_STYLE}>
           Feedback, Bug oder Idee
           <textarea

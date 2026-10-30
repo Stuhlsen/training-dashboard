@@ -21,14 +21,14 @@ describe("submitFeedback", () => {
       payload = calls.payload as Record<string, unknown>;
       return { data: null, error: null };
     };
-    const result = await submitFeedback("athlete-1", "Läuft super, danke!");
+    const result = await submitFeedback("athlete-1", "Läuft super, danke!", "idee");
     expect(result).toEqual({ ok: true });
-    expect(payload).toEqual({ athlete_id: "athlete-1", message: "Läuft super, danke!" });
+    expect(payload).toEqual({ athlete_id: "athlete-1", message: "Läuft super, danke!", topic: "idee" });
   });
 
   it("gibt einen Fehler zurück, wenn der Insert scheitert", async () => {
     fakeClient.handlers.feedback = () => ({ data: null, error: { message: "boom" } });
-    const result = await submitFeedback("athlete-1", "Fehler-Test");
+    const result = await submitFeedback("athlete-1", "Fehler-Test", "fehler");
     expect(result).toEqual({ ok: false, error: { code: "UNKNOWN", message: "boom" } });
   });
 });
