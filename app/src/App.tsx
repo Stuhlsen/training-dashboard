@@ -6,6 +6,7 @@ import { Layout } from "./components/Layout";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { OnboardingGate } from "./features/onboarding/OnboardingGate";
 import { LoginPage } from "./features/auth/LoginPage";
+import { ContactPage } from "./features/contact/ContactPage";
 import { AcceptInvitePage } from "./features/onboarding/AcceptInvitePage";
 import { HeroPage } from "./features/hero/HeroPage";
 import { PlanningPage } from "./features/planning/PlanningPage";
@@ -56,6 +57,9 @@ export default function App() {
       <div style={{ position: "relative", zIndex: 1 }}>
         <Routes>
           <Route path="/" element={<Suspense fallback={<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--ink-3)", fontFamily: "var(--font-mono)", fontSize: ".72rem" }}>Lade …</div>}><LandingPage /></Suspense>} />
+          {/* Öffentlich und außerhalb /app/*; nicht in LEGACY_PATHS, damit
+              LegacyRedirect sie nicht nach /app/kontakt umschreibt (F42 E4b). */}
+          <Route path="/kontakt" element={<ContactPage />} />
           <Route path="/app/login" element={<LoginPage />} />
           <Route path="/app/onboarding/accept" element={<AcceptInvitePage />} />
           {/* Sichtbarkeits-Matrix E1 (docs/phase-6-konzept-sichtbarkeit.md):

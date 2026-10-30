@@ -2593,6 +2593,175 @@ if (!HAS_CREDS) {
     assert.equal(read.ok, false, "anon darf die waitlist nicht lesen — kein select-Grant");
   });
 
+  // --- 9b. contact_messages (0082, Fahrplan 42 E4b) -------------------------
+  // Öffentliches Kontaktformular: anon/authenticated dürfen NUR einfügen
+  // (Spalten name/email/message), nur Admin liest und löscht. Ein
+  // BEFORE-INSERT-Trigger begrenzt auf 3 Nachrichten pro 24 h je E-Mail.
+  // Insert mit return=minimal (anon hat kein SELECT). Aufräumen: der Admin
+  // löscht selbst; ohne Admin-Konto räumt die Service-Role auf.
+
+  const CONTACT_STAMP = Date.now();
+  const contactAdmin = () => (testAthleteIsAdmin ? athlete : testTrainerIsAdmin ? trainer : null);
+  const contactNonAdmin = () => (testTrainerIsAdmin ? null : trainer);
+
+  // PGRST205 = Tabelle nicht im Schema-Cache → Migration 0082 noch nicht
+  // eingespielt. Ohne diese Prüfung bestünden die "anon darf nicht"-Tests nur
+  // deshalb, weil die Tabelle fehlt.
+  let contactReady;
+  async function contactTableReady() {
+    if (contactReady === undefined) {
+      const probe = await rest("GET", "contact_messages?select=id&limit=1", { token: null });
+      contactReady = probe.data?.code !== "PGRST205";
+    }
+    return contactReady;
+  }
+  const CONTACT_SKIP = "contact_messages fehlt (Migration 0082 nicht eingespielt)";
+
+  async function contactRegisterCleanup(email) {
+    cleanupTasks.push(async () => {
+      const admin = contactAdmin();
+      const token = ENV.SUPABASE_SERVICE_ROLE_KEY || admin?.token;
+      if (!token) return;
+      const del = await rest("DELETE", `contact_messages?email=eq.${encodeURIComponent(email)}`, {
+        token,
+        prefer: "return=minimal",
+      });
+      if (!del.ok)
+        throw new Error(`contact_messages-Sentinel nicht gelöscht: ${JSON.stringify(del.data)}`);
+    });
+  }
+
+  function contactBody(email, over = {}) {
+    return {
+      name: "RLS-Test",
+      email,
+      topic: "frage",
+      message: "Das ist eine RLS-Testnachricht.",
+      ...over,
+    };
+  }
+
+  test("contact_messages: anon darf einfügen, aber nicht lesen; Admin liest und löscht", async (t) => {
+    if (!(await contactTableReady())) return t.skip(CONTACT_SKIP);
+    const admin = contactAdmin();
+    if (!admin) return t.skip("kein Admin-Konto (athlete/trainer) — Lese-/Löschpfad nicht prüfbar");
+    const email = `rls-contact-${CONTACT_STAMP}-a@example.com`;
+    await contactRegisterCleanup(email);
+
+    const insert = await rest("POST", "contact_messages", {
+      token: null,
+      body: contactBody(email),
+      prefer: "return=minimal",
+    });
+    assert.equal(insert.ok, true, `anon-Insert fehlgeschlagen: ${JSON.stringify(insert.data)}`);
+
+    const anonRead = await rest(
+      "GET",
+      `contact_messages?email=eq.${encodeURIComponent(email)}&select=id`,
+      {
+        token: null,
+      }
+    );
+    assert.equal(anonRead.ok, false, "anon darf contact_messages nicht lesen — kein select-Grant");
+
+    const adminRead = await rest(
+      "GET",
+      `contact_messages?email=eq.${encodeURIComponent(email)}&select=id,email`,
+      { token: admin.token }
+    );
+    assert.equal(adminRead.ok, true, JSON.stringify(adminRead.data));
+    assert.equal(adminRead.data?.length, 1, "Admin muss die Nachricht sehen");
+
+    const other = contactNonAdmin();
+    if (other) {
+      const otherRead = await rest(
+        "GET",
+        `contact_messages?email=eq.${encodeURIComponent(email)}&select=id`,
+        { token: other.token }
+      );
+      assert.equal(otherRead.data?.length ?? 0, 0, "Nicht-Admin darf keine Nachricht sehen");
+    }
+
+    const id = adminRead.data[0].id;
+    const adminDelete = await rest("DELETE", `contact_messages?id=eq.${id}`, {
+      token: admin.token,
+    });
+    assert.equal(adminDelete.data?.length, 1, "Admin muss löschen dürfen");
+  });
+
+  test("contact_messages: anon kann nicht ändern oder löschen (kein update/delete-Grant)", async (t) => {
+    if (!(await contactTableReady())) return t.skip(CONTACT_SKIP);
+    const patch = await rest("PATCH", "contact_messages?email=like.*", {
+      token: null,
+      body: { message: "manipuliert" },
+      prefer: "return=minimal",
+    });
+    assert.equal(patch.ok, false, "anon darf contact_messages nicht ändern");
+    const del = await rest("DELETE", "contact_messages?email=like.*", {
+      token: null,
+      prefer: "return=minimal",
+    });
+    assert.equal(del.ok, false, "anon darf contact_messages nicht löschen");
+  });
+
+  test("contact_messages: anon darf created_at nicht selbst setzen (Spaltenrecht)", async (t) => {
+    if (!(await contactTableReady())) return t.skip(CONTACT_SKIP);
+    const email = `rls-contact-${CONTACT_STAMP}-b@example.com`;
+    await contactRegisterCleanup(email);
+    const insert = await rest("POST", "contact_messages", {
+      token: null,
+      body: contactBody(email, { created_at: "2000-01-01T00:00:00Z" }),
+      prefer: "return=minimal",
+    });
+    assert.equal(insert.ok, false, "anon darf created_at nicht setzen — nur name/email/message");
+  });
+
+  test("contact_messages: Längen-Checks greifen (zu kurze Nachricht, ungültige E-Mail, unbekanntes Thema)", async (t) => {
+    if (!(await contactTableReady())) return t.skip(CONTACT_SKIP);
+    const badTopic = await rest("POST", "contact_messages", {
+      token: null,
+      body: contactBody(`rls-contact-${CONTACT_STAMP}-e@example.com`, { topic: "werbung" }),
+      prefer: "return=minimal",
+    });
+    assert.equal(badTopic.ok, false, "unbekanntes Thema muss abgelehnt werden");
+    const short = await rest("POST", "contact_messages", {
+      token: null,
+      body: contactBody(`rls-contact-${CONTACT_STAMP}-c@example.com`, { message: "kurz" }),
+      prefer: "return=minimal",
+    });
+    assert.equal(short.ok, false, "zu kurze Nachricht muss abgelehnt werden");
+    const badMail = await rest("POST", "contact_messages", {
+      token: null,
+      body: contactBody("keine-mail"),
+      prefer: "return=minimal",
+    });
+    assert.equal(badMail.ok, false, "ungültige E-Mail muss abgelehnt werden");
+  });
+
+  test("contact_messages: Rate-Limit — vierte Nachricht je E-Mail binnen 24 h wird abgelehnt", async (t) => {
+    if (!(await contactTableReady())) return t.skip(CONTACT_SKIP);
+    if (!ENV.SUPABASE_SERVICE_ROLE_KEY && !contactAdmin()) {
+      return t.skip("weder Service-Role noch Admin — kein Aufräumen möglich");
+    }
+    const email = `rls-contact-${CONTACT_STAMP}-d@example.com`;
+    await contactRegisterCleanup(email);
+    for (let i = 0; i < 3; i++) {
+      const ok = await rest("POST", "contact_messages", {
+        token: null,
+        body: contactBody(email),
+        prefer: "return=minimal",
+      });
+      assert.equal(ok.ok, true, `Insert ${i + 1} sollte durchgehen: ${JSON.stringify(ok.data)}`);
+    }
+    const fourth = await rest("POST", "contact_messages", {
+      token: null,
+      body: contactBody(email),
+      prefer: "return=minimal",
+    });
+    assert.equal(fourth.ok, false, "vierte Nachricht muss am Limit scheitern");
+    assert.match(JSON.stringify(fourth.data), /contact_rate_limit/);
+  });
+
   // --- 10. nutrition_goals (0058): owner-only, kein Coach-Zugriff ----------
   // Strikte Owner-only-RLS (kein is_coach_of/is_admin, anders als bikes/0047).
   // INSERT mit return=representation gibt die Zeile zurück (SELECT läuft dann

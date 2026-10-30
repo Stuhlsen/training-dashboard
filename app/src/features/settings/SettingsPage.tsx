@@ -41,6 +41,7 @@ import { InviteAthleteSection } from "./InviteAthleteSection";
 import { WahooSection } from "./WahooSection";
 import { isWahooAvailable } from "../../api/hooks/useWahoo";
 import { AdminUsersTable } from "./AdminUsersTable";
+import { ContactMessagesSection } from "./ContactMessagesSection";
 import { FeedbackSection } from "./FeedbackSection";
 import { DataSourcesSection } from "./DataSourcesSection";
 import { IntervalsSection } from "./IntervalsSection";
@@ -249,6 +250,7 @@ export function SettingsPage() {
                 <SettingsGroup id="sec-einladen" title="Nutzerverwaltung">
                   <AdminUsersTable />
                   <InviteAthleteSection />
+                  <ContactMessagesSection />
                 </SettingsGroup>
               )}
 
