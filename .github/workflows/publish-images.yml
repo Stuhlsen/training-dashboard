@@ -58,7 +58,30 @@ jobs:
       - uses: docker/build-push-action@v7
         with:
           context: ./app
-          push: ${{ github.event_name != 'pull_request' }}
+          load: true
+          tags: local/frontend:ci
+          build-args: |
+            VITE_APP_VERSION=${{ github.ref_name }}
+
+      # Starttest (Fahrplan 42 E1): das gebaute Image startet wirklich und
+      # liefert Seite + config.json. Dummy-Werte, kein echtes Backend noetig.
+      - name: Starttest
+        run: |
+          docker run -d --name starttest -p 8080:8080 \
+            -e SUPABASE_URL=http://dummy.invalid -e SUPABASE_ANON_KEY=dummy \
+            local/frontend:ci
+          for i in $(seq 15); do curl -fs localhost:8080/ >/dev/null && break; sleep 1; done
+          curl -f localhost:8080/ >/dev/null
+          curl -f localhost:8080/config.json
+          docker logs starttest
+
+      # Erst nach gruenem Starttest pushen: ein kaputtes Image erreicht GHCR nie.
+      # Layer-Cache vom Build oben, daher schnell.
+      - uses: docker/build-push-action@v7
+        if: github.event_name != 'pull_request'
+        with:
+          context: ./app
+          push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
@@ -88,9 +111,34 @@ jobs:
         with:
           context: .
           file: scripts/Dockerfile
-          push: ${{ github.event_name != 'pull_request' }}
+          load: true
+          tags: local/sync:ci
+
+      # Starttest: generate-data.js ruft main() beim Import auf (= echter
+      # Sync), ist also nicht importierbar. Stattdessen genau die Module
+      # laden, die es importiert (samt Unterabhaengigkeiten): faengt fehlende
+      # Dateien und fehlende Pakete (npm ci --omit=dev), ohne Netz/Secrets.
+      - name: Starttest
+        run: |
+          docker run --rm --entrypoint node local/sync:ci --input-type=module -e "
+            import { readFileSync } from 'node:fs';
+            const src = readFileSync('scripts/generate-data.js', 'utf8');
+            const mods = [...src.matchAll(/from \"(\.\/lib\/[^\"]+)\"/g)].map((m) => m[1]);
+            if (mods.length < 5) throw new Error('Import-Liste nicht gefunden');
+            for (const m of mods) await import('/sync/scripts/' + m);
+            console.log(mods.length + ' Module geladen');"
+
+      # Erst nach gruenem Starttest pushen: ein kaputtes Image erreicht GHCR nie.
+      # Layer-Cache vom Build oben, daher schnell.
+      - uses: docker/build-push-action@v7
+        if: github.event_name != 'pull_request'
+        with:
+          context: .
+          file: scripts/Dockerfile
+          push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
 
   migrate:
     runs-on: ubuntu-latest
@@ -115,9 +163,26 @@ jobs:
       - uses: docker/build-push-action@v7
         with:
           context: ./supabase
-          push: ${{ github.event_name != 'pull_request' }}
+          load: true
+          tags: local/migrate:ci
+
+      # Starttest: ohne Datenbank kein echter Lauf (kommt in E2) — hier nur
+      # pruefen, dass dbmate startet und Migrationen im Image liegen.
+      - name: Starttest
+        run: |
+          docker run --rm local/migrate:ci --version
+          docker run --rm --entrypoint sh local/migrate:ci -c 'ls /db/migrations/*.sql | head -n 3'
+
+      # Erst nach gruenem Starttest pushen: ein kaputtes Image erreicht GHCR nie.
+      # Layer-Cache vom Build oben, daher schnell.
+      - uses: docker/build-push-action@v7
+        if: github.event_name != 'pull_request'
+        with:
+          context: ./supabase
+          push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
 
   admin-api:
     runs-on: ubuntu-latest
@@ -143,9 +208,33 @@ jobs:
         with:
           context: .
           file: admin-api/Dockerfile
-          push: ${{ github.event_name != 'pull_request' }}
+          load: true
+          tags: local/admin-api:ci
+
+      # Starttest: laeuft nach 5 s noch und meldet "listening on". Dummy-Env.
+      - name: Starttest
+        run: |
+          docker run -d --name starttest -e JWT_SECRET=dummy \
+            -e POSTGREST_INTERNAL_URL=http://dummy.invalid \
+            -e GOTRUE_INTERNAL_URL=http://dummy.invalid \
+            -e SUPABASE_SERVICE_ROLE_KEY=dummy \
+            local/admin-api:ci
+          sleep 5
+          docker logs starttest
+          test "$(docker inspect -f '{{.State.Running}}' starttest)" = true
+          docker logs starttest 2>&1 | grep -q "listening on"
+
+      # Erst nach gruenem Starttest pushen: ein kaputtes Image erreicht GHCR nie.
+      # Layer-Cache vom Build oben, daher schnell.
+      - uses: docker/build-push-action@v7
+        if: github.event_name != 'pull_request'
+        with:
+          context: .
+          file: admin-api/Dockerfile
+          push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
 
   # Erstellt bei einem "v*"-Tag ein GitHub Release mit nach Commit-Typ
   # gruppierten Notizen (fix:/feat:/design:/docs:/chore:/test: — s.
