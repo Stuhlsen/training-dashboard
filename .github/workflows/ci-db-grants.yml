@@ -33,7 +33,7 @@ jobs:
     timeout-minutes: 15
     env:
       COMPOSE_PROJECT_NAME: ci-db-grants
-      COMPOSE_ENV_FILE: ${{ runner.temp }}/ci-db-grants.env
+      COMPOSE_ENV_FILE: /tmp/ci-db-grants.env
     steps:
       - uses: actions/checkout@v7
         with:
