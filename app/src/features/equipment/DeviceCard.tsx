@@ -15,6 +15,9 @@ interface DeviceCardProps {
   onRemove: () => void;
   onMakeDefault: () => void;
   onAddPart: () => void;
+  onService: () => void;
+  /** Fehlt, solange nichts im Servicebuch steht. */
+  onOpenBook?: () => void;
   onEditPart: (part: Equipment) => void;
   onEditPlan: (part: EquipmentItemView) => void;
 }
@@ -26,7 +29,7 @@ function describe(device: Equipment, mountedBikeName: string | null): string {
 }
 
 export function DeviceCard(props: DeviceCardProps) {
-  const { view, mountedBikeName, onEdit, onRemove, onMakeDefault, onAddPart, onEditPart, onEditPlan } = props;
+  const { view, mountedBikeName, onEdit, onRemove, onMakeDefault, onAddPart, onService, onOpenBook, onEditPart, onEditPlan } = props;
   const { item, parts, totalKm, status } = view;
   const isBike = item.kind === "bike";
   const needsSetup = isBike && parts.length === 0;
@@ -76,6 +79,9 @@ export function DeviceCard(props: DeviceCardProps) {
               eingerichtet, und der Vorschlag käme nie. */}
           {!needsSetup && (
             <>
+              <button type="button" style={GHOST_BUTTON_STYLE} onClick={onService}>
+                Service eintragen
+              </button>
               <button type="button" style={GHOST_BUTTON_STYLE} onClick={onAddPart}>
                 Teil hinzufügen
               </button>
@@ -83,6 +89,11 @@ export function DeviceCard(props: DeviceCardProps) {
                 {isBike ? "Rad ändern" : "Gerät ändern"}
               </button>
             </>
+          )}
+          {onOpenBook && (
+            <button type="button" style={GHOST_BUTTON_STYLE} onClick={onOpenBook}>
+              Servicebuch
+            </button>
           )}
           {!item.isDefault && (
             <button type="button" style={GHOST_BUTTON_STYLE} onClick={onMakeDefault}>

@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EquipmentSetup } from "../../api/hooks/useEquipmentCare";
+import type { ServiceDraft } from "../../api/hooks/useServiceBook";
 import type { Equipment } from "../../api/supabase/equipment";
 import { evaluateEquipment } from "../../core/equipment-overview.js";
 
@@ -12,6 +13,12 @@ let isAdmin = false;
 let equipment: Equipment[] = [];
 let rides: object[] | null = [];
 let intervals: object[] = [];
+let entries: object[] = [];
+const RECEIPT = { entryId: "e1", createdIds: [], moves: [] };
+const saveService = vi.fn(async (_draft: ServiceDraft): Promise<object> => ({ ok: true, receipt: RECEIPT }));
+const undo = vi.fn(async (_receipt: object): Promise<object> => ({ ok: true }));
+const cancelEntry = vi.fn(async (_id: string, _moves: object[]) => ({ ok: true }));
+const updateEntry = vi.fn(async (_id: string, _patch: object) => ({ ok: true }));
 const overviewSpy = vi.fn();
 const save = vi.fn(async (_setup: EquipmentSetup) => ({ ok: true }));
 const makeDefault = vi.fn(async () => ({ ok: true }));
@@ -26,8 +33,8 @@ vi.mock("../../hooks/useEquipmentAccess", () => ({ useEquipmentAccess: () => ({ 
 vi.mock("../../hooks/useEquipmentOverview", () => ({
   useEquipmentOverview: () => {
     overviewSpy();
-    const input = { equipment, intervals, entries: [], rides, todayISO: TODAY } as unknown as Parameters<typeof evaluateEquipment>[0];
-    return { ...evaluateEquipment(input), equipment, rides, todayISO: TODAY, isLoading: false, isError: false, ridesLoading: false };
+    const input = { equipment, intervals, entries, rides, todayISO: TODAY } as unknown as Parameters<typeof evaluateEquipment>[0];
+    return { ...evaluateEquipment(input), equipment, intervals, entries, rides, todayISO: TODAY, isLoading: false, isError: false, ridesLoading: false };
   },
 }));
 vi.mock("../../api/hooks/useEquipment", () => ({ useOwnEquipment: () => ({ update: vi.fn(), remove: vi.fn() }) }));
@@ -36,6 +43,10 @@ vi.mock("../../api/hooks/useEquipmentCare", () => ({
   useOwnIntervals: () => ({ create: createInterval, update: updateInterval, remove: vi.fn() }),
   useCatalogParts: () => ({ parts: [], isLoading: false, isError: false }),
   usePlaceholderParts: () => ({ parts: placeholders, isError: false, isPending: false, adopt }),
+}));
+
+vi.mock("../../api/hooks/useServiceBook", () => ({
+  useServiceBook: () => ({ save: saveService, undo, cancel: cancelEntry, update: updateEntry }),
 }));
 
 const { EquipmentPage } = await import("./EquipmentPage");
@@ -59,6 +70,7 @@ beforeEach(() => {
   equipment = [];
   rides = [];
   intervals = [];
+  entries = [];
   vi.clearAllMocks();
 });
 afterEach(() => {
@@ -218,5 +230,116 @@ describe("EquipmentPage", () => {
     render(<EquipmentPage />);
     expect(screen.getByText(/Fahrten laden gerade nicht/)).toBeTruthy();
     expect(screen.queryByText(/fällig/)).toBeNull();
+  });
+});
+
+describe("Servicebuch", () => {
+  const lube = { id: "i", equipmentId: "c", task: "lubricate", taskLabel: null, basis: "km", value: 200, source: "default" };
+  const care = {
+    id: "e1", profileId: "p", bikeId: "b", servicedOn: "2026-06-01", odometerKm: null, entryKind: "care", workshopName: null,
+    costCents: 500, note: "geölt", origin: "self", voidedAt: null, createdAt: "2026-06-01T10:00:00Z",
+    items: [{ id: "x", equipmentId: "c", task: "lubricate", resetsIntervalId: "i", removedTo: null, installedId: null }],
+  };
+  beforeEach(() => {
+    equipment = [bike, chain];
+    intervals = [lube];
+    rides = [{ activityId: "1", date: "2026-02-01", km: 300, sport: "ride" }];
+  });
+
+  it("„Erledigt“ trägt ein, die Zusammenfassung bietet Rückgängig an", async () => {
+    render(<EquipmentPage />);
+    entries = [care];
+    fireEvent.click(button("Erledigt: Kette, Schmieren"));
+    expect(await screen.findByText("Eingetragen. Kette: Schmieren")).toBeTruthy();
+    expect(saveService.mock.calls[0][0].items).toEqual([{ equipmentId: "c", task: "lubricate", resetsIntervalId: "i" }]);
+    fireEvent.click(button("Rückgängig"));
+    await waitFor(() => expect(undo).toHaveBeenCalledWith(RECEIPT));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  });
+
+  it("klappt das Eintragen nicht, steht der Grund da", async () => {
+    saveService.mockResolvedValueOnce({ ok: false, error: { message: "RLS" } });
+    render(<EquipmentPage />);
+    fireEvent.click(button("Erledigt: Kette, Schmieren"));
+    expect(await screen.findByText(/nicht geklappt: RLS/)).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("Pflege: Arbeit wählen, Erinnerung abwählen, eintragen", async () => {
+    render(<EquipmentPage />);
+    fireEvent.click(button("Service eintragen"));
+    fireEvent.click(button("Eintragen"));
+    expect(screen.getByText("Wähl mindestens eine Arbeit aus.")).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>("km-Stand").value).toBe("300");
+    fireEvent.click(within(screen.getByRole("group", { name: "Arbeiten an: Kette", hidden: true })).getByLabelText("Schmieren"));
+    fireEvent.click(screen.getByLabelText("Kette: Schmieren alle 200 km"));
+    fireEvent.click(button("Eintragen"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(saveService.mock.calls[0][0].items).toEqual([{ equipmentId: "c", task: "lubricate", resetsIntervalId: null }]);
+    expect(screen.getByRole("status")).toBeTruthy();
+  });
+
+  it("fälliger Tausch öffnet die Maske gleich mit dem richtigen Teil", async () => {
+    intervals = [{ ...lube, task: "replace" }];
+    equipment = [bike, chain, item({ id: "l", kind: "part", partType: "chain", name: "Ersatzkette" })];
+    render(<EquipmentPage />);
+    expect(screen.getByText("Ersatzkette · gesamt 0 km")).toBeTruthy();
+    fireEvent.click(button("Tauschen: Kette, Tauschen"));
+    expect(screen.getByLabelText<HTMLSelectElement>("Welches Teil?").value).toBe("c");
+    fireEvent.click(screen.getByLabelText("Aus dem Lager"));
+    fireEvent.change(screen.getByLabelText("Welches aus dem Lager?"), { target: { value: "l" } });
+    fireEvent.click(screen.getByLabelText("Ins Lager, für später"));
+    fireEvent.click(button("Eintragen"));
+    await waitFor(() => expect(saveService).toHaveBeenCalledTimes(1));
+    expect(saveService.mock.calls[0][0].swaps).toEqual([{ oldId: "c", removedTo: "stock", installed: { existingId: "l" } }]);
+  });
+
+  it("Werkstatt: mehrere Tausche, einer lässt sich wieder rausnehmen", () => {
+    render(<EquipmentPage />);
+    fireEvent.click(button("Service eintragen"));
+    fireEvent.click(screen.getByLabelText("Werkstatt"));
+    fireEvent.click(button("Noch ein Teil"));
+    expect(screen.getAllByLabelText("Welches Teil?")).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", { name: "Diesen Tausch rausnehmen" })[0]);
+    expect(screen.getAllByLabelText("Welches Teil?")).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText("Welches Teil?"), { target: { value: "c" } });
+    fireEvent.click(screen.getByLabelText("Anderes Modell"));
+    expect(screen.getByLabelText("Marke und Modell suchen")).toBeTruthy();
+    expect(screen.getByText("Was wurde gemacht?")).toBeTruthy();
+    fireEvent.click(button("Eintragen"));
+    expect(screen.getByText("Bitte schreib dazu, welche Werkstatt es war.")).toBeTruthy();
+  });
+
+  it("Servicebuch: bearbeiten, stornieren mit Nachfrage, Stornierte einblenden", async () => {
+    entries = [care, { ...care, id: "e0", voidedAt: "2026-06-02T00:00:00Z", note: "Quatsch" }];
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
+    render(<EquipmentPage />);
+    fireEvent.click(button("Servicebuch"));
+    expect(screen.queryByText("Quatsch")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Stornierte zeigen (1)"));
+    expect(screen.getByText("Quatsch")).toBeTruthy();
+
+    fireEvent.click(button(/^Stornieren/));
+    expect(cancelEntry).not.toHaveBeenCalled();
+    fireEvent.click(button(/^Stornieren/));
+    await waitFor(() => expect(cancelEntry).toHaveBeenCalledWith("e1", []));
+    expect(confirm).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(await screen.findByRole("button", { name: /^Bearbeiten/ }));
+    fireEvent.change(screen.getByLabelText("Kosten in Euro (freiwillig)"), { target: { value: "12,50" } });
+    fireEvent.click(button("Speichern"));
+    await waitFor(() => expect(updateEntry).toHaveBeenCalledTimes(1));
+    expect(updateEntry.mock.calls[0]).toEqual(["e1", expect.objectContaining({ costCents: 1250, servicedOn: "2026-06-01", note: "geölt" })]);
+    expect(await screen.findByLabelText("Stornierte zeigen (1)")).toBeTruthy();
+  });
+
+  it("Tausch stornieren geht nicht mehr, wenn danach etwas anderes verbaut wurde", () => {
+    entries = [{ ...care, entryKind: "swap", items: [{ ...care.items[0], task: "replace", equipmentId: "alt", removedTo: "stock", installedId: "neu" }] }];
+    equipment = [bike, chain, item({ id: "alt", kind: "part", partType: "chain", name: "Alte Kette" })];
+    render(<EquipmentPage />);
+    fireEvent.click(button("Servicebuch"));
+    fireEvent.click(button(/^Stornieren/));
+    expect(screen.getByText(/inzwischen etwas anderes verbaut/)).toBeTruthy();
+    expect(cancelEntry).not.toHaveBeenCalled();
   });
 });

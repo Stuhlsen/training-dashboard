@@ -24,6 +24,8 @@ export const STATUS_VIEW: Record<Status, { label: string; color: string }> = {
 
 const NUMBER = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
 
+export const formatNumber = (value: number): string => NUMBER.format(value);
+
 /** km-Zahl mit Einheit; „—", solange die Fahrten fehlen. */
 export const formatKm = (km: number | null): string => (km === null ? "—" : `${NUMBER.format(km)} km`);
 
@@ -263,16 +265,20 @@ export function partPlacement(
   return { installedAt, startKm: sincePurchase ? device.startKm : 0 };
 }
 
-export interface PartFormState {
+/** Welches Produkt ist es? Aus der gemeinsamen Liste oder selbst eingetragen. */
+export interface PartChoice {
   partType: string;
-  /** Nur für eigene Teile, sonst steht der Name fest. */
-  name: string;
   brand: string;
   model: string;
   variant: string;
   catalogId: string | null;
   /** Text der Suche, solange nichts gewählt ist. */
   query: string;
+}
+
+export interface PartFormState extends PartChoice {
+  /** Nur für eigene Teile, sonst steht der Name fest. */
+  name: string;
   sincePurchase: boolean;
   installedOn: string;
 }

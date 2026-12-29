@@ -11,7 +11,7 @@ vi.mock("./client", () => ({
   isSupabaseConfigured: true,
 }));
 
-const { createServiceEntry, getServiceLog, voidServiceEntry } = await import("./equipment-service-log");
+const { createServiceEntry, deleteServiceEntry, getServiceLog, updateServiceEntry, voidServiceEntry } = await import("./equipment-service-log");
 
 const ITEM_ROW = {
   id: "s1",
@@ -117,5 +117,32 @@ describe("voidServiceEntry", () => {
   it("storniert statt zu löschen", async () => {
     expect(await voidServiceEntry("l1", "2026-12-29T10:00:00Z")).toEqual({ ok: true, voidedId: "l1" });
     expect(logCalls[0]).toMatchObject({ method: "update", payload: { voided_at: "2026-12-29T10:00:00Z" } });
+  });
+});
+
+describe("updateServiceEntry", () => {
+  it("ändert nur die Angaben zum Vorgang, leere Texte werden null", async () => {
+    const patch = { servicedOn: "2026-12-21", odometerKm: 1200, workshopName: "  ", costCents: 100, note: " neu " };
+    expect(await updateServiceEntry("l1", patch)).toEqual({ ok: true, updatedId: "l1" });
+    expect(logCalls[0]).toMatchObject({
+      method: "update",
+      payload: { serviced_on: "2026-12-21", odometer_km: 1200, workshop_name: null, cost_cents: 100, note: "neu" },
+      filters: [{ op: "eq", col: "id", val: "l1" }],
+    });
+  });
+
+  it("meldet Fehler", async () => {
+    fakeClient.handlers.equipment_service_log = () => ({ data: null, error: { message: "RLS" } });
+    const patch = { servicedOn: "2026-12-21", odometerKm: null, workshopName: null, costCents: null, note: null };
+    expect(await updateServiceEntry("l1", patch)).toMatchObject({ ok: false, error: { message: "RLS" } });
+  });
+});
+
+describe("deleteServiceEntry", () => {
+  it("löscht den Vorgang (die Positionen gehen mit)", async () => {
+    expect(await deleteServiceEntry("l1")).toEqual({ ok: true, deletedId: "l1" });
+    expect(logCalls[0]).toMatchObject({ method: "delete", filters: [{ op: "eq", col: "id", val: "l1" }] });
+    fakeClient.handlers.equipment_service_log = () => ({ data: null, error: { message: "RLS" } });
+    expect(await deleteServiceEntry("l1")).toMatchObject({ ok: false });
   });
 });

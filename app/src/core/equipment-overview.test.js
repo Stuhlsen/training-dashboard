@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import {
   evaluateEquipment,
+  odometerReader,
   postponePatch,
   recordedKmOn,
   startKmFromOdometer,
@@ -80,7 +81,7 @@ test("evaluateEquipment: Lager, Schuhe und Ausgemustertes getrennt", () => {
     intervals: [lube, limit, { ...lube, id: "i3", equipmentId: "lager", value: 1 }],
     rides: [ride("2026-02-01", 20, { sport: "run" })],
   });
-  assert.deepEqual(result.stock.map((i) => i.id), ["lager"]);
+  assert.deepEqual(result.stock.map((s) => s.item.id), ["lager"]);
   assert.deepEqual(result.devices[0].parts.map((p) => p.item.id), ["c"]);
   assert.deepEqual(result.shoes.map((s) => [s.item.id, s.status]), [["shoe", "due"]]);
   assert.equal(result.dueCount, 1); // nur der Schuh, das Lagerteil zählt nicht
@@ -99,6 +100,30 @@ test("evaluateEquipment: verschobenes Intervall ist gekennzeichnet, bis ein Serv
   };
   const after = evaluate({ intervals: [postponed], entries: [entry] });
   assert.equal(after.devices[0].parts[0].intervals[0].postponed, false);
+});
+
+test("evaluateEquipment: Lagerteil behält seine km, ein Ausbau ist kein Service", () => {
+  const swap = {
+    bikeId: "b",
+    servicedOn: "2026-03-01",
+    createdAt: "2026-03-01T12:00:00Z",
+    items: [{ equipmentId: "c", task: "replace", removedTo: "stock", installedId: "neu" }],
+  };
+  const fresh = { ...chain, id: "neu", installedAt: "2026-03-01" };
+  const result = evaluate({
+    equipment: [bike, { ...chain, parentId: null }, fresh],
+    entries: [swap],
+    rides: [ride("2026-02-01", 170), ride("2026-03-05", 40)],
+  });
+  assert.deepEqual(result.stock.map((s) => [s.item.id, s.totalKm, s.lastService]), [["c", 170, null]]);
+  assert.deepEqual(result.devices[0].parts.map((p) => [p.item.id, p.totalKm]), [["neu", 40]]);
+});
+
+test("odometerReader: km-Stand eines Geräts an einem Tag, dieser Tag zählt mit", () => {
+  const rides = [ride("2026-02-01", 170.4), ride("2026-03-05", 40)];
+  const at = odometerReader({ ...bike, startKm: 1000 }, [{ ...bike, startKm: 1000 }, chain], rides);
+  assert.deepEqual([at("2026-01-31"), at("2026-02-01"), at(TODAY)], [1000, 1170, 1210]);
+  assert.equal(odometerReader(bike, [bike], null)(TODAY), null);
 });
 
 test("recordedKmOn: nur Fahrten ab dem Kauf, Rolle zählt nicht mit", () => {

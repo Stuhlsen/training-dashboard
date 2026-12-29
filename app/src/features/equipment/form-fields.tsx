@@ -98,6 +98,44 @@ export function ChoiceField<T extends string>({ label, value, options, onChange 
   );
 }
 
+interface ChipsFieldProps {
+  label: string;
+  values: string[];
+  options: Array<[value: string, label: string]>;
+  onChange: (values: string[]) => void;
+}
+
+/** Mehreres zum Antippen. */
+export function ChipsField({ label, values, options, onChange }: ChipsFieldProps) {
+  return (
+    <fieldset style={{ border: "none", margin: 0, padding: 0 }}>
+      <legend style={{ ...LABEL_STYLE, padding: 0 }}>{label}</legend>
+      <div style={ROW_STYLE}>
+        {options.map(([key, text]) => {
+          const isOn = values.includes(key);
+          return (
+            <label
+              key={key}
+              style={{
+                ...GHOST_BUTTON_STYLE,
+                background: isOn ? "rgba(255,255,255,.14)" : "transparent",
+                color: isOn ? "var(--ink)" : "var(--ink-2)",
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={isOn}
+                onChange={() => onChange(isOn ? values.filter((value) => value !== key) : [...values, key])}
+              />{" "}
+              {text}
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
 export function ErrorList({ errors }: { errors: string[] }) {
   return (
     <div role="alert" style={{ ...ERROR_STYLE, fontSize: ".74rem", lineHeight: 1.5 }}>

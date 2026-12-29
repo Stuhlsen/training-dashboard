@@ -62,7 +62,8 @@ export function evaluateEquipment({ equipment, intervals, entries, rides, overri
         return { interval, usage, result, postponed: isPostponed(interval, usage) };
       });
     const lastDate = serviceItems
-      .filter((service) => service.equipmentId === item.id)
+      // Ausgebaut werden ist kein Service am Teil.
+      .filter((service) => service.equipmentId === item.id && !service.removedTo)
       .reduce((latest, { servicedOn }) => (servicedOn > latest ? servicedOn : latest), "");
     return {
       item,
@@ -90,7 +91,7 @@ export function evaluateEquipment({ equipment, intervals, entries, rides, overri
   return {
     devices,
     shoes,
-    stock: parts.filter((part) => !part.parentId),
+    stock: parts.filter((part) => !part.parentId).map(evaluateItem),
     dueCount: count("due"),
     soonCount: count("soon"),
   };
@@ -103,6 +104,16 @@ export function evaluateEquipment({ equipment, intervals, entries, rides, overri
 export function recordedKmOn(candidate, equipment, rides) {
   const others = equipment.filter((item) => item.id !== candidate.id);
   return kmSince(candidate, buildKmLedger(rides, [candidate, ...others], {}), null);
+}
+
+/** Liest den km-Stand eines Geräts am Ende eines Tages ab, gerundet; null,
+ *  wenn die Fahrten nicht geladen sind. Ordnet die Fahrten nur einmal zu.
+ *  @param {WearItem} device @param {WearItem[]} equipment @param {Ride[]|null} rides
+ *  @returns {(dateISO: string) => number|null} */
+export function odometerReader(device, equipment, rides) {
+  const ledger = buildKmLedger(rides, equipment, {});
+  return (dateISO) =>
+    ledger && Math.round(totalKmOf(device, ledger) - kmSince(device, ledger, dateISO));
 }
 
 /** km-Stand vom Tacho → Start-km: nur der Teil, den das Dashboard nicht

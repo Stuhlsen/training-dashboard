@@ -182,3 +182,39 @@ export async function voidServiceEntry(entryId: string, voidedAt: string): Promi
   if (error || !data) return fail(error?.message || "Eintrag nicht gefunden");
   return { ok: true, voidedId: entryId };
 }
+
+export type ServiceEntryPatch = Required<
+  Pick<ServiceEntryInput, "servicedOn" | "odometerKm" | "workshopName" | "costCents" | "note">
+>;
+
+/** Ändert die Angaben zum Vorgang. Die Arbeiten selbst bleiben: wer sich dort
+ *  vertan hat, storniert und trägt neu ein. */
+export async function updateServiceEntry(entryId: string, patch: ServiceEntryPatch): Promise<Result<{ updatedId: string }>> {
+  const client = await getAuthedClient();
+  if (!client) return fail("Nicht eingeloggt");
+
+  const { data, error } = await client
+    .from("equipment_service_log")
+    .update({
+      serviced_on: patch.servicedOn,
+      odometer_km: patch.odometerKm,
+      workshop_name: patch.workshopName?.trim() || null,
+      cost_cents: patch.costCents,
+      note: patch.note?.trim() || null,
+    })
+    .eq("id", entryId)
+    .select("id")
+    .single<{ id: string }>();
+  if (error || !data) return fail(error?.message || "Eintrag nicht gefunden");
+  return { ok: true, updatedId: entryId };
+}
+
+/** Löscht einen Vorgang samt Positionen — nur für „Rückgängig" direkt nach
+ *  dem Eintragen. Später wird storniert. */
+export async function deleteServiceEntry(entryId: string): Promise<Result<{ deletedId: string }>> {
+  const client = await getAuthedClient();
+  if (!client) return fail("Nicht eingeloggt");
+
+  const { error } = await client.from("equipment_service_log").delete().eq("id", entryId);
+  return error ? fail(error.message) : { ok: true, deletedId: entryId };
+}

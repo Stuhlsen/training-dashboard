@@ -27,6 +27,8 @@ export function useEquipmentOverview(athleteId: string) {
   return {
     ...overview,
     equipment,
+    intervals,
+    entries,
     rides,
     todayISO,
     isLoading: equipmentLoading || intervalsLoading || entriesLoading,
