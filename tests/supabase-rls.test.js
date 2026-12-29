@@ -2272,117 +2272,343 @@ if (!HAS_CREDS) {
     );
   });
 
+  // --- Ausrüstung (0086, Fahrplan 35 E1) ---------------------------------
+  // Alle fünf Tabellen gehören nur dem Athleten selbst (und Admin): KEIN
+  // Coach-Zugriff. Nach außen gibt es nur equipment_public (Räder, 7 Spalten).
+
+  const EQUIPMENT_TABLES = [
+    "equipment",
+    "equipment_intervals",
+    "equipment_service_log",
+    "equipment_service_items",
+    "ride_equipment",
+  ];
+  const MIGRATION_0086_MISSING =
+    "Migration 0086_equipment.sql nicht eingespielt — Test übersprungen";
+
+  const isMissing = (res) => res.status === 404 || !!res.data?.message?.includes("does not exist");
+
+  /** Legt eine Zeile an und merkt sie zum Aufräumen vor. */
+  async function createRow(table, token, body, key = "id") {
+    const res = await rest("POST", table, { token, body });
+    assert.equal(res.ok, true, `Insert ${table} fehlgeschlagen: ${JSON.stringify(res.data)}`);
+    const row = res.data[0];
+    cleanupTasks.push(async () => {
+      await rest("DELETE", `${table}?${key}=eq.${row[key]}`, { token });
+    });
+    return row;
+  }
+
   test(
-    "bikes (0047/0051): Basistabelle nur für Eigentümer/Coach/Admin lesbar, bikes_public (ohne notes) für alle authenticated",
+    "equipment (0086): Athlet schreibt selbst, Coach und anon sehen und ändern nichts",
     { skip: !HAS_CREDS },
-    async () => {
-      // 1. Anon darf weder Basistabelle noch die öffentliche Sicht lesen
-      const anonRead = await rest("GET", "bikes");
-      assert.notEqual(
-        anonRead.status,
-        200,
-        "anon sollte bikes nicht ohne Authentifizierung lesen können"
-      );
-      const anonPublicRead = await rest("GET", "bikes_public");
-      assert.notEqual(
-        anonPublicRead.status,
-        200,
-        "anon sollte bikes_public nicht ohne Authentifizierung lesen können"
+    async (t) => {
+      const probe = await rest("GET", "equipment?select=id&limit=1", { token: athlete.token });
+      if (isMissing(probe)) return t.skip(MIGRATION_0086_MISSING);
+
+      for (const table of [...EQUIPMENT_TABLES, "equipment_public"]) {
+        const res = await rest("GET", table);
+        assert.notEqual(res.status, 200, `anon sollte ${table} nicht lesen können`);
+      }
+
+      const own = athlete.userId;
+      const bike = await createRow("equipment", athlete.token, {
+        profile_id: own,
+        name: "RLS Testrad",
+        bike_type: "gravel",
+        crank_length_mm: 172,
+        chain_care: "oil",
+        notes: "GEHEIME TESTNOTIZ",
+      });
+      const part = await createRow("equipment", athlete.token, {
+        profile_id: own,
+        kind: "part",
+        part_type: "chain",
+        parent_id: bike.id,
+        name: "RLS Testkette",
+      });
+      const interval = await createRow("equipment_intervals", athlete.token, {
+        profile_id: own,
+        equipment_id: part.id,
+        task: "lubricate",
+        basis: "km",
+        value: 200,
+      });
+      const log = await createRow("equipment_service_log", athlete.token, {
+        profile_id: own,
+        bike_id: bike.id,
+        serviced_on: "2026-01-15",
+        entry_kind: "care",
+        cost_cents: 1234,
+      });
+      const item = await createRow("equipment_service_items", athlete.token, {
+        profile_id: own,
+        log_id: log.id,
+        equipment_id: part.id,
+        task: "lubricate",
+        resets_interval_id: interval.id,
+      });
+      const rideKey = `rls-test-${randomUUID()}`;
+      await createRow(
+        "ride_equipment",
+        athlete.token,
+        { profile_id: own, ride_key: rideKey, equipment_id: bike.id },
+        "ride_key"
       );
 
-      // 2. Athlet 1 darf eigenes Rad anlegen
-      const insertRes = await rest("POST", "bikes", {
+      const filters = {
+        equipment: `id=eq.${part.id}`,
+        equipment_intervals: `id=eq.${interval.id}`,
+        equipment_service_log: `id=eq.${log.id}`,
+        equipment_service_items: `id=eq.${item.id}`,
+        ride_equipment: `ride_key=eq.${rideKey}`,
+      };
+      const patches = {
+        equipment: { name: "hijack" },
+        equipment_intervals: { value: 1 },
+        equipment_service_log: { note: "hijack" },
+        equipment_service_items: { task: "clean" },
+        ride_equipment: { ride_key: "hijack" },
+      };
+      const others = [["Coach", trainer]];
+      if (strangerUsable) others.push(["Fremder", stranger]);
+
+      for (const [who, identity] of others) {
+        if (testTrainerIsAdmin && who === "Coach") continue; // Admin darf per Vertrag alles
+        for (const table of EQUIPMENT_TABLES) {
+          const read = await rest("GET", `${table}?${filters[table]}`, { token: identity.token });
+          assert.equal(read.data?.length ?? 0, 0, `${who} darf ${table} nicht lesen`);
+          const patch = await rest("PATCH", `${table}?${filters[table]}`, {
+            token: identity.token,
+            body: patches[table],
+          });
+          assert.equal(patch.data?.length ?? 0, 0, `${who} darf ${table} nicht ändern`);
+          const del = await rest("DELETE", `${table}?${filters[table]}`, { token: identity.token });
+          assert.equal(del.data?.length ?? 0, 0, `${who} darf in ${table} nicht löschen`);
+        }
+        const insert = await rest("POST", "equipment", {
+          token: identity.token,
+          body: { profile_id: own, name: "untergeschoben", bike_type: "road" },
+        });
+        assert.equal(insert.ok, false, `${who} darf dem Athleten kein Rad anlegen`);
+      }
+
+      for (const table of EQUIPMENT_TABLES) {
+        const read = await rest("GET", `${table}?${filters[table]}`, { token: athlete.token });
+        assert.equal(read.data?.length, 1, `Zeile in ${table} sollte unverändert da sein`);
+      }
+
+      // Der Athlet selbst ändert und löscht: je Tabelle genau die eigene Zeile.
+      const ownPatches = { ...patches, ride_equipment: { equipment_id: bike.id } };
+      for (const table of [...EQUIPMENT_TABLES].reverse()) {
+        const path = `${table}?${filters[table]}`;
+        const patch = await rest("PATCH", path, { token: athlete.token, body: ownPatches[table] });
+        assert.equal(
+          patch.data?.length,
+          1,
+          `Athlet ändert ${table}: ${JSON.stringify(patch.data)}`
+        );
+        const del = await rest("DELETE", path, { token: athlete.token });
+        assert.equal(del.data?.length, 1, `Athlet löscht in ${table}`);
+      }
+    }
+  );
+
+  test(
+    "equipment_public (0086): nur Räder, ohne private Spalten, nicht beschreibbar",
+    { skip: !HAS_CREDS },
+    async (t) => {
+      const probe = await rest("GET", "equipment?select=id&limit=1", { token: athlete.token });
+      if (isMissing(probe)) return t.skip(MIGRATION_0086_MISSING);
+
+      const own = athlete.userId;
+      const bike = await createRow("equipment", athlete.token, {
+        profile_id: own,
+        name: "RLS Sichtrad",
+        bike_type: "road",
+        notes: "GEHEIME TESTNOTIZ",
+      });
+      const shoe = await createRow("equipment", athlete.token, {
+        profile_id: own,
+        kind: "shoe",
+        name: "RLS Schuh",
+        shoe_category: "alltag",
+      });
+
+      const view = await rest("GET", `equipment_public?id=in.(${bike.id},${shoe.id})`, {
+        token: trainer.token,
+      });
+      assert.equal(view.ok, true, JSON.stringify(view.data));
+      assert.deepEqual(
+        view.data.map((r) => r.id),
+        [bike.id]
+      );
+      assert.deepEqual(Object.keys(view.data[0]).sort(), [
+        "bike_type",
+        "crank_length_mm",
+        "created_at",
+        "id",
+        "name",
+        "profile_id",
+        "updated_at",
+      ]);
+
+      // Die Sicht läuft an RLS vorbei — Schreiben darüber muss am GRANT scheitern.
+      const patch = await rest("PATCH", `equipment_public?id=eq.${bike.id}`, {
+        token: trainer.token,
+        body: { name: "hijack" },
+      });
+      assert.equal(patch.ok, false, "equipment_public darf nicht beschreibbar sein");
+      const del = await rest("DELETE", `equipment_public?id=eq.${bike.id}`, {
+        token: trainer.token,
+      });
+      assert.equal(del.ok, false, "über equipment_public darf nichts gelöscht werden");
+    }
+  );
+
+  test(
+    "equipment (0086): Verweise nur auf eigene Zeilen, Art-Regeln, ein Standardrad",
+    { skip: !HAS_CREDS },
+    async (t) => {
+      const probe = await rest("GET", "equipment?select=id&limit=1", { token: athlete.token });
+      if (isMissing(probe)) return t.skip(MIGRATION_0086_MISSING);
+
+      const own = athlete.userId;
+      const foreign = await createRow("equipment", trainer.token, {
+        profile_id: trainer.userId,
+        name: "RLS Trainerrad",
+        bike_type: "road",
+      });
+      const mine = await createRow("equipment", athlete.token, {
+        profile_id: own,
+        name: "RLS Eigenrad",
+        bike_type: "road",
+      });
+
+      async function rejected(table, body, why) {
+        const res = await rest("POST", table, { token: athlete.token, body });
+        if (res.ok) {
+          const key = res.data[0].id ? "id" : "ride_key";
+          await rest("DELETE", `${table}?${key}=eq.${res.data[0][key]}`, { token: athlete.token });
+        }
+        assert.equal(res.ok, false, why);
+      }
+      const part = { profile_id: own, kind: "part", part_type: "chain", name: "x" };
+      await rejected("equipment", { ...part, parent_id: foreign.id }, "parent_id auf fremdes Rad");
+      await rejected(
+        "equipment",
+        { profile_id: own, kind: "trainer", name: "x", mounted_bike_id: foreign.id },
+        "mounted_bike_id auf fremdes Rad"
+      );
+      await rejected(
+        "equipment_service_log",
+        { profile_id: own, bike_id: foreign.id, serviced_on: "2026-01-15", entry_kind: "care" },
+        "bike_id auf fremdes Rad"
+      );
+      await rejected(
+        "equipment_intervals",
+        { profile_id: own, equipment_id: foreign.id, task: "clean", basis: "km", value: 1 },
+        "equipment_id auf fremdes Rad"
+      );
+      await rejected(
+        "ride_equipment",
+        { profile_id: own, ride_key: `rls-test-${randomUUID()}`, equipment_id: foreign.id },
+        "ride_equipment auf fremdes Rad"
+      );
+      await rejected("equipment", { ...part, part_type: null }, "Teil ohne part_type");
+      await rejected("equipment", { profile_id: own, name: "x" }, "Rad ohne bike_type");
+      await rejected(
+        "equipment",
+        { profile_id: own, name: "x", bike_type: "road", parent_id: mine.id },
+        "parent_id bei einem Rad"
+      );
+      await rejected(
+        "equipment",
+        { profile_id: own, kind: "shoe", name: "x", bike_type: "road" },
+        "bike_type bei einem Schuh"
+      );
+
+      // Höchstens ein Standardrad: hat der Account schon eines, scheitert bereits das erste.
+      const existing = await rest(
+        "GET",
+        `equipment?profile_id=eq.${own}&kind=eq.bike&is_default=is.true&select=id`,
+        { token: athlete.token }
+      );
+      if (existing.data.length === 0) {
+        await createRow("equipment", athlete.token, {
+          profile_id: own,
+          name: "RLS Standardrad",
+          bike_type: "road",
+          is_default: true,
+        });
+      }
+      await rejected(
+        "equipment",
+        { profile_id: own, name: "x", bike_type: "road", is_default: true },
+        "zweites Standardrad"
+      );
+    }
+  );
+
+  test(
+    "part_catalog (0086): alle Eingeloggten lesen, nur Admin schreibt, Teile-Art muss passen",
+    { skip: !HAS_CREDS },
+    async (t) => {
+      const probe = await rest("GET", "part_catalog?select=id&limit=1", { token: athlete.token });
+      if (isMissing(probe)) return t.skip(MIGRATION_0086_MISSING);
+
+      const anonRead = await rest("GET", "part_catalog");
+      assert.notEqual(anonRead.status, 200, "anon sollte die Teile-Liste nicht lesen können");
+
+      const entry = { part_type: "saddle", brand: "RLS Test", model: randomUUID() };
+      if (!testAthleteIsAdmin) {
+        const insert = await rest("POST", "part_catalog", { token: athlete.token, body: entry });
+        assert.equal(insert.ok, false, "Athlet darf die Teile-Liste nicht erweitern");
+      }
+
+      const svc = ENV.SUPABASE_SERVICE_ROLE_KEY;
+      if (!svc) return t.skip("SUPABASE_SERVICE_ROLE_KEY fehlt — Rest übersprungen");
+      const catalog = await createRow("part_catalog", svc, entry);
+
+      const read = await rest("GET", `part_catalog?id=eq.${catalog.id}`, { token: trainer.token });
+      assert.equal(read.data?.length, 1, "jeder Eingeloggte liest die Teile-Liste");
+      if (!testAthleteIsAdmin) {
+        const patch = await rest("PATCH", `part_catalog?id=eq.${catalog.id}`, {
+          token: athlete.token,
+          body: { brand: "hijack" },
+        });
+        assert.equal(patch.data?.length ?? 0, 0, "Athlet darf Einträge nicht ändern");
+      }
+
+      // Platzhalter: erst ohne Eintrag, später nur verknüpft — dieselbe Zeile.
+      const own = athlete.userId;
+      const placeholder = await createRow("equipment", athlete.token, {
+        profile_id: own,
+        kind: "part",
+        part_type: "saddle",
+        name: "RLS Sattel",
+        brand: entry.brand,
+        model: entry.model,
+        start_km: 321,
+      });
+      const linked = await rest("PATCH", `equipment?id=eq.${placeholder.id}`, {
+        token: athlete.token,
+        body: { catalog_id: catalog.id },
+      });
+      assert.equal(linked.data?.[0]?.catalog_id, catalog.id, JSON.stringify(linked.data));
+      assert.equal(linked.data[0].start_km, 321, "km bleiben beim Verknüpfen");
+
+      const wrongType = await rest("POST", "equipment", {
         token: athlete.token,
         body: {
-          profile_id: athlete.userId,
-          name: "Test Gravel Bike",
-          bike_type: "gravel",
-          crank_length_mm: 172,
-          notes: "GEHEIME TESTNOTIZ",
+          profile_id: own,
+          kind: "part",
+          part_type: "tire_front",
+          name: "x",
+          catalog_id: catalog.id,
         },
       });
-
-      // Falls Migration 0047 in dashboard-dev noch nicht ausgeführt wurde (404/relation does not exist),
-      // Test sauber überspringen / melden
-      if (insertRes.status === 404 || insertRes.data?.message?.includes("does not exist")) {
-        console.warn(
-          "Migration 0047_bikes.sql noch nicht in dashboard-dev eingespielt — Test übersprungen"
-        );
-        return;
-      }
-
-      assert.equal(
-        insertRes.ok,
-        true,
-        `Insert durch Athlet fehlgeschlagen: ${JSON.stringify(insertRes.data)}`
-      );
-      const bikeId = insertRes.data?.[0]?.id;
-      assert.ok(bikeId, "Keine bikeId zurückgegeben");
-
-      cleanupTasks.push(async () => {
-        await rest("DELETE", `bikes?id=eq.${bikeId}`, { token: athlete.token });
-      });
-
-      // 3. Trainer darf das Rad des betreuten Athleten über die Basistabelle lesen (inkl. notes)
-      const trainerRead = await rest("GET", `bikes?id=eq.${bikeId}`, { token: trainer.token });
-      assert.equal(trainerRead.ok, true);
-      assert.equal(trainerRead.data?.length, 1, "Trainer sollte das Rad des Athleten lesen können");
-
-      // 3b. Migration 0051 (Security-Review-Fund): bikes_public. Falls in
-      // dashboard-dev noch nicht eingespielt, hier sauber überspringen statt
-      // den ganzen Test scheitern zu lassen (Muster wie oben bei 0047).
-      const publicProbe = await rest("GET", `bikes_public?id=eq.${bikeId}&select=name`, {
-        token: trainer.token,
-      });
-      if (publicProbe.status === 404 || publicProbe.data?.message?.includes("does not exist")) {
-        console.warn(
-          "Migration 0051_bikes_notes_private.sql noch nicht in dashboard-dev eingespielt — Rest des Tests übersprungen"
-        );
-        return;
-      }
-
-      // 3c. notes ist NICHT über die öffentliche Sicht bikes_public erreichbar —
-      // die Spalte existiert dort strukturell nicht, unabhängig davon wer fragt
-      // (kein Zeilenfilter, sondern eine fehlende Spalte).
-      const publicNotesQuery = await rest("GET", `bikes_public?id=eq.${bikeId}&select=name,notes`, {
-        token: trainer.token,
-      });
-      assert.notEqual(
-        publicNotesQuery.status,
-        200,
-        "notes sollte in bikes_public gar nicht existieren"
-      );
-
-      // 3d. Aber Name/Typ/Kurbellänge bleiben über bikes_public für jeden authenticated
-      // Nutzer sichtbar (OF-6 — unverändert durch 0051).
-      const publicRead = await rest(
-        "GET",
-        `bikes_public?id=eq.${bikeId}&select=name,bike_type,crank_length_mm`,
-        {
-          token: trainer.token,
-        }
-      );
-      assert.equal(publicRead.ok, true);
-      assert.equal(publicRead.data?.[0]?.name, "Test Gravel Bike");
-
-      // 4. Trainer darf das Rad des betreuten Athleten aktualisieren
-      const trainerUpdate = await rest("PATCH", `bikes?id=eq.${bikeId}`, {
-        token: trainer.token,
-        body: { notes: "Vom Coach geprüft" },
-      });
-      assert.equal(
-        trainerUpdate.ok,
-        true,
-        `Update durch Coach fehlgeschlagen: ${JSON.stringify(trainerUpdate.data)}`
-      );
-
-      // 5. Athlet darf sein Rad löschen
-      const deleteRes = await rest("DELETE", `bikes?id=eq.${bikeId}`, { token: athlete.token });
-      assert.equal(
-        deleteRes.ok,
-        true,
-        `Delete durch Athlet fehlgeschlagen: ${JSON.stringify(deleteRes.data)}`
-      );
+      assert.equal(wrongType.ok, false, "ein Reifen darf nicht auf einen Sattel zeigen");
     }
   );
 
@@ -2402,7 +2628,7 @@ if (!HAS_CREDS) {
       );
 
       // 2. Rad anlegen für den Fitting-Test
-      const bikeRes = await rest("POST", "bikes", {
+      const bikeRes = await rest("POST", "equipment", {
         token: athlete.token,
         body: {
           profile_id: athlete.userId,
@@ -2413,14 +2639,14 @@ if (!HAS_CREDS) {
 
       if (bikeRes.status === 404 || bikeRes.data?.message?.includes("does not exist")) {
         console.warn(
-          "Migration 0047/0048 noch nicht in dashboard-dev eingespielt — Test übersprungen"
+          "Migration 0048/0086 noch nicht in dashboard-dev eingespielt — Test übersprungen"
         );
         return;
       }
       const testBikeId = bikeRes.data?.[0]?.id;
       assert.ok(testBikeId, "Test-Bike konnte nicht angelegt werden");
       cleanupTasks.push(async () => {
-        await rest("DELETE", `bikes?id=eq.${testBikeId}`, { token: athlete.token });
+        await rest("DELETE", `equipment?id=eq.${testBikeId}`, { token: athlete.token });
       });
 
       // 3. Fitting anlegen durch Athleten
@@ -2698,7 +2924,7 @@ if (!HAS_CREDS) {
   });
 
   // --- 10. nutrition_goals (0058): owner-only, kein Coach-Zugriff ----------
-  // Strikte Owner-only-RLS (kein is_coach_of/is_admin, anders als bikes/0047).
+  // Strikte Owner-only-RLS (kein is_coach_of/is_admin, anders als bikefit/0048).
   // INSERT mit return=representation gibt die Zeile zurück (SELECT läuft dann
   // über die owner-only Policy). Aufräumen über id im cleanupTasks.
 

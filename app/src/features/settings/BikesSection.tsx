@@ -1,6 +1,6 @@
 import { useState, useTransition } from "react";
-import { useOwnBikes } from "../../api/hooks/useBikes";
-import type { Bike, BikeType } from "../../api/supabase/bikes";
+import { useOwnBikes } from "../../api/hooks/useEquipment";
+import type { Bike, BikeType } from "../../api/supabase/equipment";
 import { GlassCard } from "../../components/GlassCard";
 import { HEADING_STYLE, SECTION_STYLE } from "./section-styles";
 

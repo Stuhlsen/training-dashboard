@@ -32,6 +32,7 @@
 import { assertDemoAccount, assertDemoTarget } from "./guards.js";
 import { createDemoClient } from "./http.js";
 import { ALL_DEMO_ATHLETES, DEMO_COACH, DEMO_PASSWORD } from "./roster.js";
+import { DEMO_CATALOG } from "./demo-equipment.js";
 import { saveTrainingData } from "../../lib/training-store.js";
 
 /** Zeilen je POST — PostgREST-Body bleibt klein. */
@@ -399,6 +400,29 @@ async function seedNutritionGoal(client, profileId, nutritionGoal) {
   return { added: added.length, updated: 0 };
 }
 
+/** Gemeinsame Teile-Liste: feste IDs, vorhandene Einträge bleiben. */
+async function seedPartCatalog(client) {
+  const added = await insertRows(client, "part_catalog", DEMO_CATALOG, { onConflict: "id" });
+  return { added: added.length, updated: 0 };
+}
+
+/**
+ * Ausrüstung (Fahrplan 35 E1): nur, solange das Profil noch GAR KEINE hat —
+ * danach gehört sie dem, der lokal damit arbeitet (Standardrad, Lager,
+ * getauschte Teile). Neu anfangen: npm run demo:reset, dann demo:seed.
+ * @returns {Promise<Record<string, { added: number, updated: number }>>}
+ */
+async function seedEquipment(client, profileId, equipmentRows) {
+  if (!equipmentRows) return {};
+  const existing = await getAll(client, "equipment", `profile_id=${eq(profileId)}&select=id`);
+  const counts = {};
+  for (const [table, rows] of Object.entries(equipmentRows)) {
+    const owned = existing.length > 0 ? [] : rows.map((r) => ({ ...r, profile_id: profileId }));
+    counts[table] = { added: (await insertRows(client, table, owned)).length, updated: 0 };
+  }
+  return counts;
+}
+
 /** Pläne (inkl. rollendem aktivem Plan) + Karten. */
 async function seedPlansAndCards(client, profileId, rows, eventIdByRef) {
   const owner = (r) => ({ ...strip(r), athlete_id: profileId });
@@ -473,6 +497,7 @@ export async function runSeed({ url, serviceKey, fetchImpl, rowsFor, payloadFor 
     displayName: DEMO_COACH.displayName,
     role: "coach",
   });
+  summary.tables.part_catalog = await seedPartCatalog(client);
   summary.accountsCreated += Number(coach.created);
   summary.passwordsMarked += await ensurePasswordMarked(client, coach.id, DEMO_COACH.email);
 
@@ -498,6 +523,7 @@ export async function runSeed({ url, serviceKey, fetchImpl, rowsFor, payloadFor 
       ...linked.counts,
       nutrition_goals: await seedNutritionGoal(client, user.id, athlete.nutritionGoal),
       ...(await seedPlansAndCards(client, user.id, rows, linked.eventIdByRef)),
+      ...(await seedEquipment(client, user.id, rows._equipment)),
       ...(payloadFor
         ? {
             training_data: await seedTrainingTables({

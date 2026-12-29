@@ -23,7 +23,8 @@
    Tabellen MIT is_admin()-RLS (Admin darf schreiben):
      events          — migration 0004 (FOR ALL with is_admin())
      training_plans  — migration 0028 (FOR ALL with is_admin())
-     bikes           — migration 0047 (FOR ALL with is_admin())
+     equipment (+ intervals, service_log, service_items, ride_equipment)
+                     — migration 0086 (nur Athlet selbst + is_admin(), KEIN Coach)
      bikefit         — migration 0049 (storage policies with is_admin())
 
    Tabellen OHNE is_admin()-RLS (Admin wuerde 403 erhalten):

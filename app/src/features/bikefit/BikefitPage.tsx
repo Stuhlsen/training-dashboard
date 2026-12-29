@@ -5,7 +5,7 @@ import { useActiveAthlete } from "../../api/hooks/useActiveAthlete";
 import { useAthleteProfileId } from "../../api/hooks/useAthleteProfileId";
 import { useCanWriteForAthlete } from "../../api/hooks/useWriteAuthorization";
 import { useAthleteSports } from "../../api/hooks/useAthleteSports";
-import { useBikesPublic } from "../../api/hooks/useBikes";
+import { useBikesPublic } from "../../api/hooks/useEquipment";
 import {
   useActiveFitting,
   useFittingIterations,

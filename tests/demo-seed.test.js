@@ -6,6 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runReset, runSeed } from "../scripts/demo/lib/seed-run.js";
+import { buildDemoEquipment, DEMO_CATALOG } from "../scripts/demo/lib/demo-equipment.js";
 import { ALL_DEMO_ATHLETES, DEMO_COACH, DEMO_ROSTER } from "../scripts/demo/lib/roster.js";
 
 const { Response } = globalThis;
@@ -16,6 +17,7 @@ const UNIQUE = {
   athlete_sync_config: ["profile_id"],
   ftp_history: ["profile_id", "valid_from"],
   wellbeing: ["athlete_id", "date"],
+  part_catalog: ["id"],
 };
 const TABLES = [
   "athlete_sync_config",
@@ -26,6 +28,11 @@ const TABLES = [
   "events",
   "training_plans",
   "plan_cards",
+  "part_catalog",
+  "equipment",
+  "equipment_intervals",
+  "equipment_service_log",
+  "equipment_service_items",
 ];
 
 /** Fake-Backend: hält Users/Profile/Tabellen, protokolliert jeden Request.
@@ -860,8 +867,18 @@ test("Plan-Gruppe (Falle A): zweiter Lauf läuft fehlerfrei und ändert nichts",
 
 test("Plan-Gruppe (Falle B): nach dem Umschalten tragen die neuen aktiven Pläne die Gruppe", async () => {
   const { db, fetchImpl } = fakeBackend();
-  await runSeed({ url: URL_OK, serviceKey: KEY, fetchImpl, rowsFor: groupedRowsFor({ cycle: "old" }) });
-  await runSeed({ url: URL_OK, serviceKey: KEY, fetchImpl, rowsFor: groupedRowsFor({ cycle: "new" }) });
+  await runSeed({
+    url: URL_OK,
+    serviceKey: KEY,
+    fetchImpl,
+    rowsFor: groupedRowsFor({ cycle: "old" }),
+  });
+  await runSeed({
+    url: URL_OK,
+    serviceKey: KEY,
+    fetchImpl,
+    rowsFor: groupedRowsFor({ cycle: "new" }),
+  });
 
   const active = jonasPlans(db).filter((p) => p.is_active);
   assert.deepEqual(active.map((p) => p.sport).sort(), ["ride", "run", "swim"]);
@@ -872,7 +889,12 @@ test("Plan-Gruppe (Falle B): nach dem Umschalten tragen die neuen aktiven Pläne
 
 test("Plan-Gruppe (Falle B): Seed-Zeilen ohne Gruppe bekommen sie nachgetragen, fremde Gruppen bleiben", async () => {
   const { db, fetchImpl } = fakeBackend();
-  await runSeed({ url: URL_OK, serviceKey: KEY, fetchImpl, rowsFor: groupedRowsFor({ withGroup: false }) });
+  await runSeed({
+    url: URL_OK,
+    serviceKey: KEY,
+    fetchImpl,
+    rowsFor: groupedRowsFor({ withGroup: false }),
+  });
   assert.ok(jonasPlans(db).every((p) => p.plan_group_id == null));
   // lokal vom Athleten gesetzt: eine eigene Gruppe auf dem Laufplan
   const LOCAL = "11111111-1111-4111-8111-111111111111";
@@ -884,4 +906,76 @@ test("Plan-Gruppe (Falle B): Seed-Zeilen ohne Gruppe bekommen sie nachgetragen, 
   assert.equal(byS.run, LOCAL);
   assert.equal(byS.swim, null);
   assert.ok(res.tables.training_plans.updated >= 1);
+});
+
+// ── Ausrüstung (Fahrplan 35 E1) ──────────────────────────────
+
+const TODAY = "2026-03-01";
+const withEquipment = (athlete) => ({
+  ...rowsFor(athlete),
+  _equipment: buildDemoEquipment(athlete.id, TODAY),
+});
+
+test("Demo-Ausrüstung: alle Verweise zeigen auf Zeilen desselben Athleten", () => {
+  for (const id of ["demo1", "demo2"]) {
+    const rows = buildDemoEquipment(id, TODAY);
+    const items = new Map(rows.equipment.map((r) => [r.id, r]));
+    const intervals = new Set(rows.equipment_intervals.map((r) => r.id));
+    const logs = new Set(rows.equipment_service_log.map((r) => r.id));
+    const known = (ref) => ref == null || items.has(ref);
+
+    for (const r of rows.equipment) {
+      assert.ok(known(r.parent_id) && known(r.mounted_bike_id), r.name);
+      assert.equal(r.kind === "part", r.part_type !== null, `${r.name}: part_type nur bei Teilen`);
+      const entry = DEMO_CATALOG.find((c) => c.id === r.catalog_id);
+      if (r.catalog_id) assert.equal(entry?.part_type, r.part_type, r.name);
+    }
+    for (const r of rows.equipment_intervals) assert.ok(items.has(r.equipment_id));
+    for (const r of rows.equipment_service_log) assert.ok(items.has(r.bike_id));
+    for (const r of rows.equipment_service_items) {
+      assert.ok(logs.has(r.log_id) && known(r.equipment_id) && known(r.installed_id));
+      assert.ok(r.resets_interval_id == null || intervals.has(r.resets_interval_id));
+    }
+    const defaults = rows.equipment.filter((r) => r.kind === "bike" && r.is_default);
+    assert.equal(defaults.length, 1, "genau ein Standardrad");
+  }
+  assert.equal(buildDemoEquipment("demo3", TODAY), null);
+});
+
+test("Demo-Ausrüstung: Lena hat einen Platzhalter und einen Tausch, Daten über Monatsgrenzen", () => {
+  const rows = buildDemoEquipment("demo1", TODAY);
+  const saddle = rows.equipment.find((r) => r.part_type === "saddle");
+  assert.equal(saddle.catalog_id, null);
+  assert.ok(saddle.brand && saddle.model, "Platzhalter trägt eigene Marke und Modell");
+
+  const swap = rows.equipment_service_items.find((r) => r.task === "replace");
+  const old = rows.equipment.find((r) => r.id === swap.equipment_id);
+  const fresh = rows.equipment.find((r) => r.id === swap.installed_id);
+  assert.equal(old.retired_at, fresh.installed_at);
+  assert.equal(fresh.installed_at, "2026-01-20", "40 Tage vor dem 01.03.");
+});
+
+test("Demo-Ausrüstung: entsteht einmal, zweiter Lauf und eigene Räder bleiben unberührt", async () => {
+  const { db, fetchImpl } = fakeBackend();
+  const run = () => runSeed({ url: URL_OK, serviceKey: KEY, fetchImpl, rowsFor: withEquipment });
+  const first = await run();
+  assert.equal(first.tables.part_catalog.added, DEMO_CATALOG.length);
+  assert.ok(first.tables.equipment.added > 0 && first.tables.equipment_service_items.added > 0);
+  assert.ok(db.tables.equipment.every((r) => r.profile_id));
+
+  const second = await run();
+  for (const table of [
+    "part_catalog",
+    "equipment",
+    "equipment_intervals",
+    "equipment_service_log",
+  ]) {
+    assert.deepEqual(second.tables[table], { added: 0, updated: 0 }, table);
+  }
+
+  // Lokal alles bis auf ein eigenes Rad gelöscht: der Seed drängt nichts auf.
+  const lena = db.users.find((u) => u.email === "lena.rides@demo.local").id;
+  db.tables.equipment = [{ id: "eigenes", profile_id: lena, kind: "bike", name: "Meins" }];
+  await run();
+  assert.equal(db.tables.equipment.filter((r) => r.profile_id === lena).length, 1);
 });

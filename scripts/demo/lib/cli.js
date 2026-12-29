@@ -7,6 +7,7 @@
 
 import { ALL_DEMO_ATHLETES } from "./roster.js";
 import { epochForSeed } from "./epoch.js";
+import { buildDemoEquipment } from "./demo-equipment.js";
 
 export const DEFAULT_SEED = "demo";
 
@@ -53,7 +54,10 @@ export async function loadSeedSources({ seed, today }) {
     return buildDemoAthlete(timeline, athlete);
   };
   return {
-    rowsFor: (athlete) => build(athlete).rows,
+    rowsFor: (athlete) => ({
+      ...build(athlete).rows,
+      _equipment: buildDemoEquipment(athlete.id, today),
+    }),
     payloadFor: (athlete) => build(athlete).json,
   };
 }
