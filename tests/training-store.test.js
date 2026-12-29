@@ -7,6 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { splitPayload, staleKeys, saveTrainingData } from "../scripts/lib/training-store.js";
+import { withRideKeys } from "../app/src/core/equipment-wear.js";
 
 const PID = "11111111-1111-1111-1111-111111111111";
 
@@ -354,4 +355,21 @@ test("saveTrainingData: abgebrochenes Signal stoppt vor der ersten Anfrage", asy
   assert.equal(r.ok, false);
   assert.match(r.error.message, /Zeitlimit/);
   assert.equal(be.calls.length, 0);
+});
+
+test("ride_key: App (core/equipment-wear.js) und Sync vergeben dieselben Schlüssel", () => {
+  // Weichen sie ab, trifft eine Zuordnung in ride_equipment die falsche Fahrt.
+  const legacy = (date) => ({ date, sport: "ride", dataSource: "notion", km: 10 });
+  const rides = [
+    legacy("2025-01-01"),
+    legacy("2025-01-01"),
+    { date: "2025-01-02", km: 5 },
+    { ...legacy("2025-01-03"), activityId: "" },
+    ride("2026-05-01", 4711),
+    ride("2026-05-01", "4711"),
+    ride("2026-05-02", "a2", { sport: "run" }),
+  ];
+  const fromSync = splitPayload(payload({ rides })).rides.map((r) => r.ride_key);
+  const fromApp = withRideKeys(rides.map((r) => ({ ...r, dateISO: r.date }))).map((r) => r.rideKey);
+  assert.deepEqual(fromApp, fromSync);
 });
