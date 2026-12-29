@@ -43,6 +43,7 @@ const RIDE_KEYS = [
   "typSource",
   "dataSource",
   "sport",
+  "indoor",
   "date",
   "startTime",
   "activityId",
@@ -139,6 +140,21 @@ test("Feld-Abgleich: jedes Ride-Feld und jedes Top-Level-Feld ist da", () => {
   assert.equal(A2.json.hrMax, demoAthlete("demo2").hrMax);
   assert.equal(A2.json.hrRest, demoAthlete("demo2").hrRest);
   assert.ok(!("hrMax" in A1.json));
+});
+
+test("indoor (Fahrplan 35 E3): ein Teil der kurzen Radeinheiten unter der Woche, nie Rennen, Lauf oder Schwimmen", () => {
+  for (const { json, timeline } of BOTH) {
+    const races = new Set(timeline.cycles.map((c) => c.raceDate));
+    const indoor = json.rides.filter((r) => r.indoor);
+    for (const r of indoor) {
+      const weekday = new Date(`${r.date}T00:00:00Z`).getUTCDay();
+      assert.equal(r.sport, "ride", r.activityId);
+      assert.ok(!races.has(r.date) && weekday !== 0 && weekday !== 6, r.activityId);
+      assert.ok(r.min <= 90, `${r.activityId}: ${r.min} min`);
+    }
+    const share = indoor.length / json.rides.filter((r) => r.sport === "ride").length;
+    assert.ok(share > 0.1 && share < 0.5, `Anteil ${share}`);
+  }
 });
 
 test("TSS = h × IF² × 100, Rad-IF = NP ÷ FTP, typ über inferTypFromIF-Grenzen", () => {

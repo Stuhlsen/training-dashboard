@@ -64,6 +64,8 @@ export const RIDE_SCHEMA = {
   // Fahrplan 10 V1/V2 — optionales Sportart-Feld. Fehlt in Alt-Payloads;
   // wird überall als "ride" gelesen (app/src/core/activity-sport.js).
   sport: "enum:ride|run|swim|other?",
+  // Fahrplan 35 V5 — fehlt in Alt-Payloads und gilt dann als draußen.
+  indoor: "boolean?",
   week: "string?",
   km: "number?",
   hmProKm: "number?",

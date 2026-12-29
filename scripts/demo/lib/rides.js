@@ -48,6 +48,17 @@ const runIfCap = (min) => 1.08 - 0.0025 * min;
 /** „Härter gefahren" als Tempo-Zuschlag bei Lauf/Schwimm (Rad: 0,05). */
 const PACE_HARDER_ADD = 0.02;
 
+/** Rolle: jede dritte kurze Radeinheit unter der Woche (Fahrplan 35 E3). */
+const INDOOR_MAX_MIN = 90;
+const INDOOR_SHARE = 0.35;
+
+/** Eigene Zufallsreihe, damit alle übrigen Demo-Werte unverändert bleiben. */
+function isIndoorRide({ seed, athleteId, date, index, min }) {
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  if (weekday === 0 || weekday === 6 || min > INDOOR_MAX_MIN) return false;
+  return rngFor(seed, athleteId, "indoor", date, index)() < INDOOR_SHARE;
+}
+
 /** Renn-Aktivitäten am Renntag (Q3 A): Rad-Athlet eine, Triathlet drei. */
 const RACE_LEGS = {
   ride: [{ sport: "ride", min: 150, if: 0.9 }],
@@ -222,9 +233,11 @@ function fulfilmentFactors(fulfilment, rng) {
  * @param {string} p.name @param {string|null} p.typPlanned
  * @param {number|null} p.ftp @param {number|null} p.eftp
  * @param {object} p.weather @param {() => number} p.rng
+ * @param {boolean} [p.indoor]  auf der Rolle
  */
 function activity(p) {
   const { athlete, sport, date, index, min, ifVal, name, typPlanned, ftp, eftp, weather, rng } = p;
+  const { indoor = false } = p;
   const isRide = sport === "ride";
   const plan = athlete.plans.find((sp) => sp.sport === sport);
 
@@ -267,6 +280,7 @@ function activity(p) {
     typSource: isRide ? "detected" : "plan",
     dataSource: "intervals",
     sport,
+    indoor,
     date,
     startTime: startTimeFor(date, rng, index),
     activityId: `demo-${athlete.id}-${date}-${index}`,
@@ -456,6 +470,8 @@ export function buildActivities(timeline, athlete, today) {
           name: card.name,
           typPlanned: card.typ,
           rng,
+          indoor:
+            isRide && isIndoorRide({ seed, athleteId: athlete.id, date: day.date, index, min }),
         })
       );
     });

@@ -30,6 +30,8 @@
  *                                  dem nächsten Sync — überall als "ride" gelesen
  *                                  (app/src/core/activity-sport.js). Die Rad-Bestands-
  *                                  athleten (1/2/4) tragen ausschließlich "ride".
+ * @property {boolean} [indoor]    Drinnen (Rolle, Laufband, virtuell). Fehlt in Alt-
+ *                                  Payloads und gilt dann als draußen (Fahrplan 35 V5)
  * @property {string} [name]
  * @property {string} [typ]           Anzeige-Typ (Priorität: subjective > Ist-Typerkennung >
  *                                     Plan > IF-Ableitung, s. typSource)
