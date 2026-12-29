@@ -11,7 +11,7 @@ vi.mock("./client", () => ({
   isSupabaseConfigured: true,
 }));
 
-const { getCatalogParts } = await import("./part-catalog");
+const { ensureCatalogPart, getCatalogParts } = await import("./part-catalog");
 
 describe("getCatalogParts", () => {
   it("liest die Einträge einer Teile-Art und mappt sie", async () => {
@@ -54,5 +54,39 @@ describe("getCatalogParts", () => {
   it("meldet einen DB-Fehler als Result", async () => {
     fakeClient.handlers.part_catalog = () => ({ data: null, error: { message: "kaputt" } });
     expect(await getCatalogParts("chain")).toEqual({ ok: false, error: { code: "UNKNOWN", message: "kaputt" } });
+  });
+});
+
+describe("ensureCatalogPart", () => {
+  const ROW = { id: "c1", part_type: "saddle", brand: "Demo", model: "Eins", variant: "", specs: {}, model_key: null };
+  const PART = { partType: "saddle", brand: " demo ", model: "EINS", variant: null };
+
+  it("nimmt den vorhandenen Eintrag, groß/klein egal", async () => {
+    const methods: Array<string | undefined> = [];
+    fakeClient.handlers.part_catalog = (c) => {
+      methods.push(c.method);
+      return { data: [ROW], error: null };
+    };
+    expect(await ensureCatalogPart(PART)).toMatchObject({ ok: true, part: { id: "c1" } });
+    expect(methods).toEqual([undefined]);
+  });
+
+  it("legt einen neuen Eintrag an", async () => {
+    let payload: unknown;
+    fakeClient.handlers.part_catalog = (c) => {
+      if (c.method !== "insert") return { data: [ROW], error: null };
+      payload = c.payload;
+      return { data: { ...ROW, id: "c2" }, error: null };
+    };
+    expect(await ensureCatalogPart({ ...PART, variant: " 145 mm " })).toMatchObject({ ok: true, part: { id: "c2" } });
+    expect(payload).toEqual({ part_type: "saddle", brand: "demo", model: "EINS", variant: "145 mm" });
+  });
+
+  it("meldet Fehler beim Lesen und beim Schreiben", async () => {
+    fakeClient.handlers.part_catalog = () => ({ data: null, error: { message: "kaputt" } });
+    expect(await ensureCatalogPart(PART)).toMatchObject({ ok: false });
+    fakeClient.handlers.part_catalog = (c) =>
+      c.method === "insert" ? { data: null, error: { message: "RLS" } } : { data: [], error: null };
+    expect(await ensureCatalogPart(PART)).toMatchObject({ ok: false, error: { message: "RLS" } });
   });
 });

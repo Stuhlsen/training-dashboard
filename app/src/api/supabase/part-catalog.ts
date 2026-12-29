@@ -29,7 +29,19 @@ interface CatalogRow {
   model_key: string | null;
 }
 
+const COLUMNS = "id, part_type, brand, model, variant, specs, model_key";
+
 const fail = (message: string): { ok: false; error: ResultError } => ({ ok: false, error: { code: "UNKNOWN", message } });
+
+const toPart = (row: CatalogRow): CatalogPart => ({
+  id: row.id,
+  partType: row.part_type,
+  brand: row.brand,
+  model: row.model,
+  variant: row.variant,
+  specs: row.specs,
+  modelKey: row.model_key,
+});
 
 /** Alle Einträge einer Teile-Art, nach Marke sortiert. */
 export async function getCatalogParts(partType: string): Promise<Result<{ parts: CatalogPart[] }>> {
@@ -38,18 +50,41 @@ export async function getCatalogParts(partType: string): Promise<Result<{ parts:
 
   const { data, error } = await client
     .from("part_catalog")
-    .select("id, part_type, brand, model, variant, specs, model_key")
+    .select(COLUMNS)
     .eq("part_type", partType)
     .order("brand", { ascending: true });
   if (error) return fail(error.message);
-  const parts = ((data as CatalogRow[]) ?? []).map((row) => ({
-    id: row.id,
-    partType: row.part_type,
-    brand: row.brand,
-    model: row.model,
-    variant: row.variant,
-    specs: row.specs,
-    modelKey: row.model_key,
-  }));
-  return { ok: true, parts };
+  return { ok: true, parts: ((data as CatalogRow[]) ?? []).map(toPart) };
+}
+
+export interface CatalogPartInput {
+  partType: string;
+  brand: string;
+  model: string;
+  variant: string | null;
+}
+
+const sameText = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** Eintrag anlegen oder den vorhandenen nehmen (groß/klein egal). So lässt
+ *  sich „In die Liste aufnehmen" gefahrlos wiederholen. Nur Admins (RLS). */
+export async function ensureCatalogPart(input: CatalogPartInput): Promise<Result<{ part: CatalogPart }>> {
+  const wanted = { brand: input.brand.trim(), model: input.model.trim(), variant: input.variant?.trim() ?? "" };
+  const existing = await getCatalogParts(input.partType);
+  if (!existing.ok) return existing;
+  const match = existing.parts.find(
+    (p) =>
+      sameText(p.brand, wanted.brand) && sameText(p.model, wanted.model) && sameText(p.variant, wanted.variant),
+  );
+  if (match) return { ok: true, part: match };
+
+  const client = await getAuthedClient();
+  if (!client) return fail("Nicht eingeloggt");
+  const { data, error } = await client
+    .from("part_catalog")
+    .insert({ part_type: input.partType, ...wanted })
+    .select(COLUMNS)
+    .single<CatalogRow>();
+  if (error || !data) return fail(error?.message || "Fehler beim Anlegen");
+  return { ok: true, part: toPart(data) };
 }

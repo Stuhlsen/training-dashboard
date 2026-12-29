@@ -144,7 +144,9 @@ function deviceFor(ride, inventory, overrides) {
   const kinds = ride.indoor === true ? ["trainer", "smart_bike"] : ["bike"];
   return inventory.find(
     (item) =>
-      item.isDefault && kinds.includes(item.kind) && isWithin(rideDate(ride), null, item.retiredAt)
+      item.isDefault &&
+      kinds.includes(item.kind) &&
+      isWithin(rideDate(ride), item.installedAt, item.retiredAt)
   );
 }
 
@@ -207,6 +209,14 @@ function sumKm(item, ledger, afterISO) {
  *  @param {WearItem} item @param {KmLedger|null} ledger @returns {number|null} */
 export function totalKmOf(item, ledger) {
   return ledger && (item.startKm ?? 0) + sumKm(item, ledger, null);
+}
+
+/** Aufgezeichnete km nach diesem Tag (null = alle), ohne Start-km. null,
+ *  wenn die Fahrten nicht geladen sind.
+ *  @param {WearItem} item @param {KmLedger|null} ledger @param {string|null} afterISO
+ *  @returns {number|null} */
+export function kmSince(item, ledger, afterISO) {
+  return ledger && sumKm(item, ledger, afterISO);
 }
 
 /** Servicebuch → datierte Positionen, ohne stornierte Vorgänge.
@@ -302,14 +312,16 @@ export function intervalUsage(interval, item, ledger, serviceItems, todayISO) {
 }
 
 /** Gilt die Verschiebung noch? Sie erlischt mit dem nächsten EINGETRAGENEN
- *  Service, auch wenn er zurückdatiert ist. */
-function isPostponed(interval, usage) {
+ *  Service, auch wenn er zurückdatiert ist.
+ *  @param {WearInterval} interval @param {IntervalUsage} usage @returns {boolean} */
+export function isPostponed(interval, usage) {
   if (!interval.postponedAt) return false;
   return !usage.lastResetAt || Date.parse(usage.lastResetAt) <= Date.parse(interval.postponedAt);
 }
 
-/** Intervall-Länge samt Verschiebung; ein früheres Datum verkürzt nie. */
-function effectiveValue(interval, usage) {
+/** Intervall-Länge samt Verschiebung; ein früheres Datum verkürzt nie.
+ *  @param {WearInterval} interval @param {IntervalUsage} usage @returns {number} */
+export function intervalDueValue(interval, usage) {
   if (!isPostponed(interval, usage)) return interval.value;
   if (interval.basis === "km") return interval.value + (interval.postponedExtraKm ?? 0);
   if (!interval.postponedUntil) return interval.value;
@@ -325,7 +337,7 @@ export function intervalStatus(interval, usage) {
   const used = usage.km === null ? null : usage[interval.basis];
   if (used === null || used === undefined) return { status: "unknown", share: 0, remaining: {} };
 
-  const value = effectiveValue(interval, usage);
+  const value = intervalDueValue(interval, usage);
   const share = used / value;
   const status = share >= DUE_SHARE ? "due" : share >= SOON_SHARE ? "soon" : "ok";
   return { status, share, remaining: { [interval.basis]: value - used } };

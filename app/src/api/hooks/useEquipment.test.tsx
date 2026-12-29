@@ -30,7 +30,7 @@ vi.mock("../supabase/equipment", () => ({
 }));
 
 const { createHarness } = await import("../../test/harness");
-const { useOwnBikes, useOwnEquipment } = await import("./useEquipment");
+const { useOwnEquipment } = await import("./useEquipment");
 
 beforeEach(() => {
   loads = 0;
@@ -42,37 +42,29 @@ beforeEach(() => {
   ];
 });
 
-describe("useOwnBikes", () => {
-  it("zeigt nur Räder, keine Teile oder Schuhe", async () => {
+describe("useOwnEquipment", () => {
+  it("legt an und zeigt es sofort", async () => {
     const { wrapper } = createHarness({ userId: "p" });
-    const view = renderHook(() => useOwnBikes(), { wrapper });
-    await waitFor(() => expect(view.result.current.bikes.map((b) => b.id)).toEqual(["b1"]));
-  });
-
-  it("legt immer ein Rad an und zeigt es sofort", async () => {
-    const { wrapper } = createHarness({ userId: "p" });
-    const view = renderHook(() => useOwnBikes(), { wrapper });
-    await waitFor(() => expect(view.result.current.bikes).toHaveLength(1));
+    const view = renderHook(() => useOwnEquipment(), { wrapper });
+    await waitFor(() => expect(view.result.current.equipment).toHaveLength(3));
     await act(async () => {
-      await view.result.current.create({ name: "Neu", bikeType: "road" });
+      await view.result.current.create({ kind: "bike", name: "Neu", bikeType: "road" });
     });
     expect(created).toEqual([{ profileId: "p", input: { kind: "bike", name: "Neu", bikeType: "road" } }]);
-    await waitFor(() => expect(view.result.current.bikes.map((b) => b.id)).toEqual(["b1", "neu"]));
+    await waitFor(() => expect(view.result.current.equipment.map((i) => i.id)).toContain("neu"));
   });
 
   it("gibt Schreibfehler als Result zurück", async () => {
     const { wrapper } = createHarness({ userId: "p" });
-    const view = renderHook(() => useOwnBikes(), { wrapper });
-    await waitFor(() => expect(view.result.current.bikes).toHaveLength(1));
+    const view = renderHook(() => useOwnEquipment(), { wrapper });
+    await waitFor(() => expect(view.result.current.equipment).toHaveLength(3));
     let result: unknown;
     await act(async () => {
       result = await view.result.current.update("b1", { name: "y" });
     });
     expect(result).toMatchObject({ ok: false, error: { message: "RLS" } });
   });
-});
 
-describe("useOwnEquipment", () => {
   it("lädt nach dem Löschen neu, damit Teile als Lagerteile erscheinen", async () => {
     const { wrapper } = createHarness({ userId: "p" });
     const view = renderHook(() => useOwnEquipment(), { wrapper });

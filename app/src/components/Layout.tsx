@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { EnvBadge } from "./EnvBadge";
 import { Footer } from "./Footer";
@@ -15,13 +16,21 @@ import { useAthleteOptions } from "../api/hooks/useAthleteOptions";
 // hooks/-Schicht: darf api/ laden (AGENTS.md). Damit muss UserMenu (components/)
 // den Namen nicht selbst aus api/hooks holen — bekommt ihn als Prop.
 import { useAccountLabel } from "../hooks/account-label";
+import { useEquipmentAccess } from "../hooks/useEquipmentAccess";
+import { EquipmentNavLabel } from "./EquipmentNavLabel";
 import { CookTimerProvider } from "./CookTimerProvider";
 import { RunningTimersBar } from "./RunningTimersBar";
+
+interface NavItem {
+  to: string;
+  label: ReactNode;
+  end?: boolean;
+}
 
 /** "Settings" bewusst NICHT hier — sitzt rechts bei den User-Funktionen
  *  (Abmelden/Anmelden), nicht bei den Inhalts-Tabs (Review-Kommentar,
  *  Hero-Tab-Redesign 23.08.2026). */
-const BASE_NAV_ITEMS = [
+const BASE_NAV_ITEMS: NavItem[] = [
   { to: "/app", label: "Hero", end: true },
   { to: "/app/planning", label: "Planungstab" },
   { to: "/app/log", label: "Fahrtenbuch" },
@@ -52,8 +61,11 @@ export function Layout() {
   const sports = useAthleteSports(activeAthleteId);
   const hasCycling = sports.includes("ride");
 
-  const navItems = [
+  const { canSee: canSeeEquipment } = useEquipmentAccess(activeAthleteId);
+
+  const navItems: NavItem[] = [
     ...BASE_NAV_ITEMS,
+    ...(canSeeEquipment ? [{ to: "/app/equipment", label: <EquipmentNavLabel athleteId={activeAthleteId} /> }] : []),
     ...(hasCycling ? [{ to: "/app/bikefit", label: "Bike-Fit" }] : []),
   ];
 

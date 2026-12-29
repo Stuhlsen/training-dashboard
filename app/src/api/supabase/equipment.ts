@@ -43,9 +43,21 @@ export interface Equipment {
 export type EquipmentInput = Pick<Equipment, "kind" | "name"> &
   Partial<Omit<Equipment, "id" | "profileId" | "kind" | "name" | "createdAt" | "updatedAt">>;
 
-/** Ein Rad mit gesetztem Typ — Form der Räder-Verwaltung in den Settings. */
+/** Ein neues Teil. Mit Marke/Modell, aber ohne catalogId = Platzhalter (V1b). */
+export interface PartInput {
+  parentId: string | null;
+  partType: string;
+  name: string;
+  brand?: string | null;
+  model?: string | null;
+  variant?: string | null;
+  catalogId?: string | null;
+  installedAt: string | null;
+  startKm: number;
+}
+
+/** Ein Rad mit gesetztem Typ. */
 export type Bike = Equipment & { kind: "bike"; bikeType: BikeType };
-export type BikeInput = Omit<EquipmentInput, "kind">;
 
 /** Was andere Betrachter von einem Rad sehen (Sicht equipment_public):
  *  keine Notizen, kein Setup, keine Teile. */
@@ -184,4 +196,77 @@ export async function deleteEquipment(equipmentId: string): Promise<Result<{ del
   const { error } = await client.from("equipment").delete().eq("id", equipmentId);
   if (error) return fail(error.message);
   return { ok: true, deletedId: equipmentId };
+}
+
+/** Legt mehrere Teile an — alle oder keines (ein Insert). */
+export async function createParts(profileId: string, inputs: PartInput[]): Promise<Result<{ parts: Equipment[] }>> {
+  if (inputs.length === 0) return { ok: true, parts: [] };
+  const client = await getAuthedClient();
+  if (!client) return fail("Nicht eingeloggt");
+
+  // Jede Zeile mit allen Spalten: fehlt eine nur in manchen, schreibt
+  // supabase-js dort null statt des Standardwerts.
+  const rows = inputs.map((input) => ({
+    profile_id: profileId,
+    kind: "part",
+    parent_id: input.parentId,
+    part_type: input.partType,
+    name: input.name.trim(),
+    brand: input.brand?.trim() || null,
+    model: input.model?.trim() || null,
+    variant: input.variant?.trim() || null,
+    catalog_id: input.catalogId ?? null,
+    installed_at: input.installedAt,
+    start_km: input.startKm,
+  }));
+  const { data, error } = await client.from("equipment").insert(rows).select(COLUMNS);
+  if (error) return fail(error.message);
+  return { ok: true, parts: ((data as unknown as EquipmentRow[]) ?? []).map(toEquipment) };
+}
+
+export type PartPlacement = Pick<PartInput, "installedAt" | "startKm">;
+
+/** Setzt Einbaudatum und Start-km mehrerer Teile auf einmal. */
+export async function moveParts(partIds: string[], to: PartPlacement): Promise<Result> {
+  const client = await getAuthedClient();
+  if (!client) return fail("Nicht eingeloggt");
+  const { error } = await client
+    .from("equipment")
+    .update({ installed_at: to.installedAt, start_km: to.startKm })
+    .in("id", partIds);
+  return error ? fail(error.message) : { ok: true };
+}
+
+/** Teile aller Athleten, die noch nicht in der gemeinsamen Liste stehen.
+ *  Nur für Admins: alle anderen bekommen von der RLS nur ihre eigenen. */
+export async function getPlaceholderParts(): Promise<Result<{ parts: Equipment[] }>> {
+  const client = await getAuthedClient();
+  if (!client) return fail("Nicht eingeloggt");
+
+  const { data, error } = await client
+    .from("equipment")
+    .select(COLUMNS)
+    .eq("kind", "part")
+    .is("catalog_id", null)
+    .order("created_at", { ascending: true });
+  if (error) return fail(error.message);
+  const parts = ((data as unknown as EquipmentRow[]) ?? []).map(toEquipment);
+  // Eigene Teile-Arten („custom") passen in keine gemeinsame Liste.
+  return { ok: true, parts: parts.filter((p) => p.brand && p.model && p.partType !== "custom") };
+}
+
+/** Verknüpft Platzhalter mit ihrem neuen Eintrag. Die Zeilen bleiben, damit
+ *  auch km, Intervalle und Servicebuch. */
+export async function linkToCatalog(equipmentIds: string[], catalogId: string): Promise<Result<{ linked: number }>> {
+  const client = await getAuthedClient();
+  if (!client) return fail("Nicht eingeloggt");
+
+  const { data, error } = await client
+    .from("equipment")
+    .update({ catalog_id: catalogId })
+    .in("id", equipmentIds)
+    .select("id");
+  if (error) return fail(error.message);
+  const linked = (data as Array<{ id: string }> | null)?.length ?? 0;
+  return linked > 0 ? { ok: true, linked } : fail("Kein Teil verknüpft");
 }

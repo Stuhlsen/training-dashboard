@@ -665,3 +665,11 @@ describe("intervalsResetBy: Vorschlag beim Eintragen", () => {
     assert.deepEqual(intervalsResetBy("custom", tire, intervals), []);
   });
 });
+
+describe("Kaufdatum eines Rads (Fahrplan 35 E4)", () => {
+  test("Fahrten vor dem Kauf zählen nicht zum Rad", () => {
+    const bought = bike("gravel", { isDefault: true, installedAt: "2026-03-01" });
+    const rides = [ride("2026-02-28", 40), ride("2026-03-01", 60)];
+    assert.equal(totalKm(bought, rides, [bought]), 60);
+  });
+});
