@@ -67,6 +67,14 @@ test("checkObject: sport-Enum — gültige Werte ok, fehlend ok, Abweichung geme
   assert.match(problems[0], /"kayak"/);
 });
 
+test("checkObject: indoor — true/false ok, fehlend ok, Text gemeldet (Fahrplan 35 E3)", () => {
+  for (const ride of [{ ...validRide, indoor: true }, { ...validRide, indoor: false }, validRide]) {
+    assert.deepEqual(checkObject(ride, RIDE_SCHEMA, "ride"), []);
+  }
+  const problems = checkObject({ ...validRide, indoor: "true" }, RIDE_SCHEMA, "ride");
+  assert.deepEqual(problems, ["ride.indoor: erwartet boolean?, erhalten string"]);
+});
+
 test("validateRidesPayload: sport-Abweichung ist eine Warnung, kein SCHEMA-Fatal", () => {
   const problems = validateRidesPayload({ rides: [{ ...validRide, sport: "kayak" }] });
   assert.ok(problems.some((p) => p.startsWith("rides[0].sport")));

@@ -14,6 +14,7 @@ import { LogbookPage } from "./features/logbook/LogbookPage";
 import { AnalysisPage } from "./features/analysis/AnalysisPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { BikefitPage } from "./features/bikefit/BikefitPage";
+import { EquipmentPage } from "./features/equipment/EquipmentPage";
 import { NutritionPage } from "./features/nutrition/NutritionPage";
 import { TrainingDataGate } from "./features/training-data/TrainingDataGate";
 
@@ -83,6 +84,7 @@ export default function App() {
               <Route path="analysis" element={<TrainingDataGate><AnalysisPage /></TrainingDataGate>} />
               <Route path="events" element={<EventsPage />} />
               <Route path="bikefit" element={<BikefitPage />} />
+              <Route path="equipment" element={<EquipmentPage />} />
               <Route path="nutrition" element={<NutritionPage />} />
               <Route element={<ProtectedRoute />}>
                 <Route path="settings" element={<SettingsPage />} />

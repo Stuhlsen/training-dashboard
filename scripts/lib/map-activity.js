@@ -155,6 +155,14 @@ function detectSession(act, min, ftpWatt, longestBlock = null) {
   });
 }
 
+/** Virtuelle Einheiten (Zwift & Co.) — immer auf Rolle bzw. Laufband. */
+const VIRTUAL_TYPES = new Set(["VirtualRide", "VirtualRun"]);
+
+/** Drinnen gefahren/gelaufen? Entscheidet, welche Teile verschleißen
+ *  (app/src/core/equipment-wear.js). `trainer` ist der Rollen-Haken aus
+ *  intervals.icu. @param {Object} act @returns {boolean} */
+const isIndoor = (act) => VIRTUAL_TYPES.has(act.type) || act.trainer === true;
+
 /** Gemeinsame Feldmenge beider Mapper */
 function baseFields(act, weather) {
   const min = Math.round((act.moving_time || 0) / 60);
@@ -166,6 +174,7 @@ function baseFields(act, weather) {
     // intervalBlockCache ist ebenfalls String(act.id)) — Brücke für D4a/D4b,
     // s. docs/konzept-progressionssteuerung.md.
     activityId: act.id != null ? String(act.id) : null,
+    indoor: isIndoor(act),
     km,
     min,
     kmh: Math.round((act.average_speed || 0) * 3.6 * 10) / 10,

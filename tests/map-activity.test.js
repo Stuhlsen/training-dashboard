@@ -518,3 +518,23 @@ test("mapActivity2: fehlt hrMax/hrRest → Nicht-Rad-Zeile behält den intervals
   assert.equal(ride.sport, "run");
   assert.equal(ride.trimp, null);
 });
+
+/* ── Fahrplan 35 E3 — indoor-Kennzeichen ───────────────────────── */
+
+const bothMappers = (overrides) => [
+  mapActivity(baseAct(overrides), {}, {}, {}).indoor,
+  mapActivity2(baseAct(overrides), {}, {}, 265).indoor,
+];
+
+test("indoor: virtuelle Fahrt, virtueller Lauf und Rollen-Haken zählen als drinnen", () => {
+  assert.deepEqual(bothMappers({ type: "VirtualRide" }), [true, true]);
+  assert.deepEqual(bothMappers({ type: "VirtualRun" }), [true, true]);
+  assert.deepEqual(bothMappers({ type: "Ride", trainer: true }), [true, true]);
+});
+
+test("indoor: alles andere ist draußen — immer true oder false, nie leer", () => {
+  assert.deepEqual(bothMappers({ type: "Ride" }), [false, false]);
+  assert.deepEqual(bothMappers({ type: "GravelRide", trainer: false }), [false, false]);
+  assert.deepEqual(bothMappers({ type: "Run", trainer: null }), [false, false]);
+  assert.deepEqual(bothMappers({}), [false, false]);
+});

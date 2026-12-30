@@ -5,7 +5,7 @@ import { useActiveAthlete } from "../../api/hooks/useActiveAthlete";
 import { useAthleteProfileId } from "../../api/hooks/useAthleteProfileId";
 import { useCanWriteForAthlete } from "../../api/hooks/useWriteAuthorization";
 import { useAthleteSports } from "../../api/hooks/useAthleteSports";
-import { useBikesPublic } from "../../api/hooks/useBikes";
+import { useBikesPublic } from "../../api/hooks/useEquipment";
 import {
   useActiveFitting,
   useFittingIterations,
@@ -305,7 +305,7 @@ export function BikefitPage() {
                 Du hast in deinem Profil noch keine Räder hinterlegt.
               </p>
               <a
-                href="/app/settings#sec-training"
+                href="/app/equipment"
                 style={{
                   display: "inline-block",
                   marginTop: 8,
@@ -318,7 +318,7 @@ export function BikefitPage() {
                   textDecoration: "none",
                 }}
               >
-                In Settings ein Rad anlegen
+                In der Ausrüstung ein Rad anlegen
               </a>
             </div>
           )}

@@ -1,5 +1,5 @@
 import type { TargetGoal } from "../../api/supabase/bikefit";
-import type { BikeType } from "../../api/supabase/bikes";
+import type { BikeType } from "../../api/supabase/equipment";
 import { BIKEFIT_TARGET_RANGES } from "../../core/bikefit";
 
 export type RecommendationDirection = "increase" | "decrease" | "ok";
