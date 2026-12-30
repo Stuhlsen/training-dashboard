@@ -114,12 +114,17 @@ interface ServiceBookProps {
   /** Auch Ausgemustertes: alte Einträge nennen es beim Namen. */
   equipment: Equipment[];
   rides: Ride[] | null;
+  /** Von Hand zugeordnete Fahrten. */
+  overrides: Record<string, string>;
   onClose: () => void;
 }
 
-export function ServiceBook({ context, equipment, rides, onClose }: ServiceBookProps) {
+export function ServiceBook({ context, equipment, rides, overrides, onClose }: ServiceBookProps) {
   const { device, entries, intervals } = context;
-  const readOdometer = useMemo(() => odometerReader(device, equipment, rides), [device, equipment, rides]);
+  const readOdometer = useMemo(
+    () => odometerReader(device, equipment, rides, overrides),
+    [device, equipment, rides, overrides],
+  );
   const [withVoided, setWithVoided] = useState(false);
   const [editing, setEditing] = useState<{ entry: ServiceEntry; initial: EntryForm; form: EntryForm } | null>(null);
   const { isPending, errors, setErrors, submit } = useSubmit();

@@ -121,9 +121,22 @@ test("evaluateEquipment: Lagerteil behält seine km, ein Ausbau ist kein Service
 
 test("odometerReader: km-Stand eines Geräts an einem Tag, dieser Tag zählt mit", () => {
   const rides = [ride("2026-02-01", 170.4), ride("2026-03-05", 40)];
-  const at = odometerReader({ ...bike, startKm: 1000 }, [{ ...bike, startKm: 1000 }, chain], rides);
+  const at = odometerReader({ ...bike, startKm: 1000 }, [{ ...bike, startKm: 1000 }, chain], rides, {});
   assert.deepEqual([at("2026-01-31"), at("2026-02-01"), at(TODAY)], [1000, 1170, 1210]);
-  assert.equal(odometerReader(bike, [bike], null)(TODAY), null);
+  assert.equal(odometerReader(bike, [bike], null, {})(TODAY), null);
+});
+
+test("umgehängte Fahrten zählen beim neuen Rad, auch bei Tacho-Stand und Start-km", () => {
+  const road = { id: "r", kind: "bike", isDefault: false };
+  const rides = [ride("2026-02-01", 100), ride("2026-02-02", 30)];
+  const overrides = { "2026-02-02-30": "r" };
+  const { devices } = evaluate({ equipment: [bike, road, chain], rides, overrides });
+  assert.deepEqual(
+    devices.map(({ item, totalKm }) => [item.id, totalKm]),
+    [["b", 100], ["r", 30]]
+  );
+  assert.equal(odometerReader(bike, [bike, road], rides, overrides)(TODAY), 100);
+  assert.equal(recordedKmOn(road, [bike, road], rides, overrides), 30);
 });
 
 test("recordedKmOn: nur Fahrten ab dem Kauf, Rolle zählt nicht mit", () => {
@@ -134,11 +147,11 @@ test("recordedKmOn: nur Fahrten ab dem Kauf, Rolle zählt nicht mit", () => {
     ride("2026-02-03", 10, { sport: "run" }),
   ];
   const candidate = { id: "neu", kind: "bike", isDefault: true, installedAt: "2026-01-01" };
-  assert.equal(recordedKmOn(candidate, [], rides), 100);
-  assert.equal(recordedKmOn({ ...candidate, isDefault: false }, [bike], rides), 0);
+  assert.equal(recordedKmOn(candidate, [], rides, {}), 100);
+  assert.equal(recordedKmOn({ ...candidate, isDefault: false }, [bike], rides, {}), 0);
   // schon angelegtes Rad: die neue Fassung ersetzt die alte Zeile
-  assert.equal(recordedKmOn({ ...bike, installedAt: "2026-01-01" }, [bike], rides), 100);
-  assert.equal(recordedKmOn(candidate, [], null), null);
+  assert.equal(recordedKmOn({ ...bike, installedAt: "2026-01-01" }, [bike], rides, {}), 100);
+  assert.equal(recordedKmOn(candidate, [], null, {}), null);
 });
 
 test("startKmFromOdometer: nur, was das Dashboard nicht selbst gezählt hat", () => {

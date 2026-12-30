@@ -172,6 +172,8 @@ export const qk = {
   equipmentIntervals: (userId: string) => ["equipment-intervals", userId] as const,
   /** Servicebuch der eigenen Ausrüstung. */
   equipmentServiceLog: (userId: string) => ["equipment-service-log", userId] as const,
+  /** Von Hand zugeordnete Fahrten: Fahrt-Schlüssel → eigenes Rad, Rolle oder Schuh. */
+  rideEquipment: (userId: string) => ["ride-equipment", userId] as const,
   /** Gemeinsame Teile-Liste je Teile-Art, nicht profilgebunden. */
   partCatalog: (partType: string) => ["part-catalog", partType] as const,
   /** Teile aller Athleten, die noch nicht in der Liste stehen (nur Admin). */

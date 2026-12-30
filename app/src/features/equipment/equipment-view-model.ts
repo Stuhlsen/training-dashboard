@@ -343,8 +343,8 @@ export function addablePartTypes(device: Equipment, mounted: string[]): string[]
    geht verloren, aber es soll niemanden überraschen. */
 export const MOUNT_QUESTION =
   "Alle bisherigen Fahrten auf dieser Rolle zählen dann zum neuen Rad, nicht mehr zum alten. Stellst du es zurück, ist alles wie vorher. Umstellen?";
-export const defaultQuestion = (name: string, isBike: boolean): string =>
-  `Alle bisherigen Fahrten${isBike ? "" : " drinnen"} zählen dann zu „${name}“. Stellst du es zurück, ist alles wie vorher. Umstellen?`;
+export const defaultQuestion = (name: string, isBike: boolean, hasAssigned: boolean): string =>
+  `Alle bisherigen Fahrten${isBike ? "" : " drinnen"} zählen dann zu „${name}“.${hasAssigned ? " Was du im Fahrtenbuch von Hand zugeordnet hast, bleibt." : ""} Stellst du es zurück, ist alles wie vorher. Umstellen?`;
 
 export interface IndoorForm {
   kind: "trainer" | "smart_bike";

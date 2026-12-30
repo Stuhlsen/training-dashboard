@@ -4,8 +4,10 @@
 import { describe, test } from "vitest";
 import assert from "node:assert/strict";
 import {
+  assignableEquipment,
   buildKmLedger,
   buildMountHistory,
+  equipmentFor,
   flattenServiceEntries,
   intervalStatus,
   intervalUsage,
@@ -184,6 +186,39 @@ describe("wearTargets: welche Teile bekommen die km (V3)", () => {
       shoe("neu", "2026-05-01", { retiredAt: "2026-06-01" }),
     ];
     assert.deepEqual(wearTargets(ride("2026-06-01", 10, { sport: "run" }), shoes, {}), ["alt"]);
+  });
+});
+
+describe("Fahrt umhängen: Zuordnung und Auswahl (E6)", () => {
+  const outdoor = ride("2026-03-01", 50);
+  const run = ride("2026-03-01", 10, { sport: "run" });
+  const ids = (items) => items.map((item) => item.id);
+
+  test("equipmentFor: von Hand Zugeordnetes, sonst der Standard, sonst nichts", () => {
+    const inventory = [GRAVEL, ROAD, trainer("direct_drive")];
+    assert.equal(equipmentFor(outdoor, inventory, {})?.id, "gravel");
+    assert.equal(equipmentFor(outdoor, inventory, { "a-2026-03-01": "road" })?.id, "road");
+    assert.equal(equipmentFor({ ...outdoor, indoor: true }, inventory, {})?.id, "trainer");
+    assert.equal(equipmentFor(outdoor, [ROAD], {}), undefined);
+    assert.equal(equipmentFor({ ...outdoor, sport: "swim" }, inventory, {}), undefined);
+  });
+
+  test("assignableEquipment: Räder und Rollen für Fahrten, Schuhe für Läufe, nie Teile", () => {
+    const inventory = [GRAVEL, ROAD, trainer("direct_drive"), COG, shoe("s", "2026-01-01")];
+    assert.deepEqual(ids(assignableEquipment(outdoor, inventory)), ["gravel", "road", "trainer"]);
+    assert.deepEqual(ids(assignableEquipment(run, inventory)), ["s"]);
+    assert.deepEqual(assignableEquipment({ ...outdoor, sport: "swim" }, inventory), []);
+  });
+
+  test("assignableEquipment: nur, was es an dem Tag schon und noch gab", () => {
+    const inventory = [
+      bike("zu-neu", { installedAt: "2026-03-02" }),
+      bike("weg", { retiredAt: "2026-03-01" }),
+      bike("spaeter-weg", { installedAt: "2026-03-01", retiredAt: "2026-03-02" }),
+      shoe("neu", "2026-04-01"),
+    ];
+    assert.deepEqual(ids(assignableEquipment(outdoor, inventory)), ["spaeter-weg"]);
+    assert.deepEqual(assignableEquipment(run, inventory), []);
   });
 });
 

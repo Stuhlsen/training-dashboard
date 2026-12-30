@@ -46,7 +46,7 @@ function Message({ children }: { children: string }) {
 
 function EquipmentContent({ athleteId }: { athleteId: string }) {
   const overview = useEquipmentOverview(athleteId);
-  const { devices, shoes, stock, equipment, intervals, entries, rides, todayISO, dueCount, soonCount } = overview;
+  const { devices, shoes, stock, equipment, intervals, entries, rides, overrides, todayISO, dueCount, soonCount } = overview;
   const { remove } = useOwnEquipment();
   const { makeDefault } = useEquipmentSetup();
   const { save: saveService, undo } = useServiceBook();
@@ -86,10 +86,18 @@ function EquipmentContent({ athleteId }: { athleteId: string }) {
   const onRemove = (item: Equipment, text: string) => {
     if (window.confirm(`„${item.name}“ wirklich entfernen? ${text}`)) void run(() => remove(item.id));
   };
+  const removeDeviceText = (device: Equipment) =>
+    [
+      "Seine Teile kommen ins Lager, sein Servicebuch siehst du dann nicht mehr.",
+      device.kind === "bike" && "Zugehörige Bike-Fittings bleiben erhalten.",
+      Object.values(overrides).includes(device.id) && "Fahrten, die du ihm zugeordnet hast, zählen wieder zum Standard.",
+    ]
+      .filter(Boolean)
+      .join(" ");
   const onMakeDefault = (item: Equipment) => {
     const isBike = item.kind === "bike";
     const current = equipment.find((other) => other.isDefault && (other.kind === "bike") === isBike);
-    if (current && !window.confirm(defaultQuestion(item.name, isBike))) return;
+    if (current && !window.confirm(defaultQuestion(item.name, isBike, Object.keys(overrides).length > 0))) return;
     void run(() => makeDefault(current?.id ?? null, item.id));
   };
 
@@ -143,9 +151,7 @@ function EquipmentContent({ athleteId }: { athleteId: string }) {
             view={view}
             mountedBikeName={equipment.find(({ id }) => id === item.mountedBikeId)?.name ?? null}
             onEdit={() => setDialog(isBike ? { type: "bike", bike: item } : { type: "indoor", device: item })}
-            onRemove={() =>
-              onRemove(item, `Seine Teile kommen ins Lager, sein Servicebuch siehst du dann nicht mehr.${isBike ? " Zugehörige Bike-Fittings bleiben erhalten." : ""}`)
-            }
+            onRemove={() => onRemove(item, removeDeviceText(item))}
             onMakeDefault={() => onMakeDefault(item)}
             onAddPart={() => setDialog({ type: "part", device: item, part: null })}
             onService={() => setDialog({ type: "service", deviceId: item.id })}
@@ -189,7 +195,7 @@ function EquipmentContent({ athleteId }: { athleteId: string }) {
       {isAdmin && <PlaceholderAdmin />}
 
       {dialog?.type === "bike" && (
-        <BikeWizard bike={dialog.bike} equipment={equipment} rides={rides} todayISO={todayISO} onClose={close} />
+        <BikeWizard bike={dialog.bike} equipment={equipment} rides={rides} overrides={overrides} todayISO={todayISO} onClose={close} />
       )}
       {dialog?.type === "indoor" && (
         <IndoorDeviceForm device={dialog.device} equipment={equipment} todayISO={todayISO} onClose={close} />
@@ -209,13 +215,14 @@ function EquipmentContent({ athleteId }: { athleteId: string }) {
           context={serviceContext}
           equipment={equipment}
           rides={rides}
+          overrides={overrides}
           swapPartId={dialog.swapPartId}
           onSaved={setReceipt}
           onClose={close}
         />
       )}
       {dialog?.type === "book" && serviceContext && (
-        <ServiceBook context={serviceContext} equipment={equipment} rides={rides} onClose={close} />
+        <ServiceBook context={serviceContext} equipment={equipment} rides={rides} overrides={overrides} onClose={close} />
       )}
       {planView && <IntervalEditor view={planView} todayISO={todayISO} onClose={close} />}
       {receipt && (

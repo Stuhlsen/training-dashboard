@@ -117,6 +117,8 @@ interface ServiceLogDialogProps {
   context: ServiceContext;
   equipment: Equipment[];
   rides: Ride[] | null;
+  /** Von Hand zugeordnete Fahrten. */
+  overrides: Record<string, string>;
   /** Gesetzt = gleich als Tausch dieses Teils öffnen. */
   swapPartId?: string;
   onSaved: (receipt: ServiceReceipt) => void;
@@ -124,9 +126,12 @@ interface ServiceLogDialogProps {
 }
 
 /** „Service eintragen": Pflege, Tausch oder Werkstatt (K4 A3). */
-export function ServiceLogDialog({ context, equipment, rides, swapPartId, onSaved, onClose }: ServiceLogDialogProps) {
+export function ServiceLogDialog({ context, equipment, rides, overrides, swapPartId, onSaved, onClose }: ServiceLogDialogProps) {
   const { device } = context;
-  const readOdometer = useMemo(() => odometerReader(device, equipment, rides), [device, equipment, rides]);
+  const readOdometer = useMemo(
+    () => odometerReader(device, equipment, rides, overrides),
+    [device, equipment, rides, overrides],
+  );
   const [initial] = useState(() => serviceForm(swapPartId ? "swap" : "care", context.todayISO, swapPartId));
   const [form, setForm] = useState(initial);
   const { isPending, errors, submit } = useSubmit();

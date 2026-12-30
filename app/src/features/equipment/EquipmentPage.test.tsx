@@ -14,6 +14,7 @@ let equipment: Equipment[] = [];
 let rides: object[] | null = [];
 let intervals: object[] = [];
 let entries: object[] = [];
+let overrides: Record<string, string> = {};
 const RECEIPT = { entryId: "e1", createdIds: [], moves: [] };
 const saveService = vi.fn(async (_draft: ServiceDraft): Promise<object> => ({ ok: true, receipt: RECEIPT }));
 const undo = vi.fn(async (_receipt: object): Promise<object> => ({ ok: true }));
@@ -33,8 +34,8 @@ vi.mock("../../hooks/useEquipmentAccess", () => ({ useEquipmentAccess: () => ({ 
 vi.mock("../../hooks/useEquipmentOverview", () => ({
   useEquipmentOverview: () => {
     overviewSpy();
-    const input = { equipment, intervals, entries, rides, todayISO: TODAY } as unknown as Parameters<typeof evaluateEquipment>[0];
-    return { ...evaluateEquipment(input), equipment, intervals, entries, rides, todayISO: TODAY, isLoading: false, isError: false, ridesLoading: false };
+    const input = { equipment, intervals, entries, rides, overrides, todayISO: TODAY } as unknown as Parameters<typeof evaluateEquipment>[0];
+    return { ...evaluateEquipment(input), equipment, intervals, entries, rides, overrides, todayISO: TODAY, isLoading: false, isError: false, ridesLoading: false };
   },
 }));
 vi.mock("../../api/hooks/useEquipment", () => ({ useOwnEquipment: () => ({ update: vi.fn(), remove: vi.fn() }) }));
@@ -71,6 +72,7 @@ beforeEach(() => {
   rides = [];
   intervals = [];
   entries = [];
+  overrides = {};
   vi.clearAllMocks();
 });
 afterEach(() => {
@@ -125,6 +127,20 @@ describe("EquipmentPage", () => {
     window.dispatchEvent(new PopStateEvent("popstate"));
     expect(confirm).toHaveBeenCalledTimes(3);
     expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("Nachfragen sagen, was mit von Hand zugeordneten Fahrten passiert", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    equipment = [bike, item({ id: "r", kind: "bike", name: "Rennrad", bikeType: "road" })];
+    overrides = { "1": "r" };
+    render(<EquipmentPage />);
+    const remove = (name: string) => fireEvent.click(within(screen.getByRole("region", { name })).getByText("Entfernen"));
+    remove("Rennrad");
+    expect(confirm.mock.lastCall?.[0]).toContain("Fahrten, die du ihm zugeordnet hast, zählen wieder zum Standard.");
+    remove("Altes Rad");
+    expect(confirm.mock.lastCall?.[0]).not.toContain("zugeordnet");
+    fireEvent.click(button("Als Standardrad"));
+    expect(confirm.mock.lastCall?.[0]).toContain("Was du im Fahrtenbuch von Hand zugeordnet hast, bleibt.");
   });
 
   it("verschiebt ein fälliges Intervall", async () => {

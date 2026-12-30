@@ -25,7 +25,9 @@ import { GlassCard } from "../../components/GlassCard";
 import { PageShell } from "../../components/PageShell";
 import { InfoTooltip } from "../../components/InfoTooltip";
 import { ChartTooltip } from "../../charts/ChartTooltip";
+import { ERROR_STYLE } from "../settings/section-styles";
 import { useActiveAthlete } from "../../api/hooks/useActiveAthlete";
+import { useEffectiveSport } from "../../api/hooks/useActiveSport";
 import { useRides } from "../../api/hooks/useRides";
 import { useBikefitMarkerDates } from "../../api/hooks/useBikefitMarkerDates";
 import { fmt, fmtInt, weatherIcon, windDir } from "../../core/format.js";
@@ -33,12 +35,16 @@ import { activitySport, sportEmoji } from "../../core/activity-sport.js";
 import { sum } from "../../core/stats.js";
 import { rideWeekKey, weekDisplayLabels } from "../../core/week-labels.js";
 import { phaseColor } from "../../config";
+import { EquipmentCell } from "./EquipmentCell";
+import { useLogbookEquipment } from "./useLogbookEquipment";
 import {
   classifyWeather,
-  COLUMNS,
+  columnsFor,
   DEFAULT_SORT,
+  EQUIPMENT_LABEL,
   filterRides,
   getPhaseOptions,
+  keyedRides,
   nextSort,
   sortRides,
   type RideWeather,
@@ -76,6 +82,8 @@ interface WeatherHover {
 export function LogbookPage() {
   const { activeAthleteId } = useActiveAthlete();
   const { data: rideData, isLoading, error } = useRides(activeAthleteId);
+  const { effectiveSport } = useEffectiveSport(activeAthleteId);
+  const assignment = useLogbookEquipment(activeAthleteId, effectiveSport);
   const { data: fittingDates = [] } = useBikefitMarkerDates(activeAthleteId);
   const navigate = useNavigate();
 
@@ -84,7 +92,10 @@ export function LogbookPage() {
   const [sort, setSort] = useState<SortState>(DEFAULT_SORT);
   const [weatherHover, setWeatherHover] = useState<WeatherHover | null>(null);
 
-  const rides = useMemo(() => (rideData?.rides as Ride[] | undefined) ?? [], [rideData]);
+  const rides = useMemo(
+    () => keyedRides((rideData?.ridesAll as Ride[] | undefined) ?? [], effectiveSport),
+    [rideData, effectiveSport],
+  );
   const phases = useMemo(() => getPhaseOptions(rides), [rides]);
   const filtered = useMemo(() => filterRides(rides, phase, search), [rides, phase, search]);
   const sorted = useMemo(() => sortRides(filtered, sort), [filtered, sort]);
@@ -164,6 +175,12 @@ export function LogbookPage() {
                 {filtered.length} Fahrten · {totalKm.toLocaleString("de")} km
               </div>
 
+              {assignment.message && (
+                <p role="alert" style={{ ...ERROR_STYLE, margin: 0 }}>
+                  {assignment.message}
+                </p>
+              )}
+
               {sorted.length === 0 && (
                 <p style={{ color: "var(--ink-3)", margin: "8px 0" }}>
                   Keine Aktivitäten für diese Auswahl.
@@ -174,7 +191,7 @@ export function LogbookPage() {
                 <table style={{ width: "max-content", minWidth: "100%", borderCollapse: "collapse", fontSize: ".78rem" }}>
                   <thead>
                     <tr>
-                      {COLUMNS.map((c) => {
+                      {columnsFor(assignment.sport).map((c) => {
                         const sortKey = c.sortKey || c.key;
                         const sorted_ = sort.col === sortKey;
                         const icon = c.noSort ? "" : sorted_ ? (sort.dir === "asc" ? "↑" : "↓") : "↕";
@@ -199,7 +216,7 @@ export function LogbookPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {sorted.map((r, i) => {
+                    {sorted.map((r) => {
                       const isIntervalsEra = r.dataSource === "intervals";
                       const weekColor = phaseColor(r.phase);
                       const weekKey = rideWeekKey(r);
@@ -207,13 +224,9 @@ export function LogbookPage() {
                       const weatherInfo = weather ? classifyWeather(weather) : null;
                       return (
                         <tr
-                          // Mehrere Fahrten am selben Tag sind real (AGENTS.md
-                          // "Bekannte Eigenheiten": Tiebreaker über startTime)
-                          // — `dateISO` allein ist daher kein eindeutiger Key.
-                          // `activityId` (intervals.icu) deckt den eigentlichen
-                          // Kollisionsfall ab, `i` sichert den seltenen Rest ab
-                          // (Notion-Ära ohne activityId).
-                          key={`${r.dateISO}-${r.activityId ?? i}`}
+                          // Eindeutig auch bei mehreren Fahrten am Tag und bei
+                          // Alt-Fahrten ohne Activity-ID (s. withRideKeys).
+                          key={r.rideKey}
                           onClick={() => handleRowClick(r.dateISO)}
                           style={{ cursor: "pointer" }}
                           onMouseEnter={(e) => (e.currentTarget.style.background = "var(--glass-2)")}
@@ -279,6 +292,16 @@ export function LogbookPage() {
                             {activitySport(r) !== "ride" ? `${sportEmoji(activitySport(r))} ` : ""}
                             {r.typ || "–"}
                           </td>
+                          {assignment.sport && (
+                            // Klicks hier gehören der Auswahl, nicht der Zeile.
+                            <td style={{ ...TD_STYLE, cursor: "default" }} onClick={(e) => e.stopPropagation()}>
+                              <EquipmentCell
+                                label={`${EQUIPMENT_LABEL[assignment.sport]} für ${r.name || "Fahrt"} am ${r.dateShort}`}
+                                choice={assignment.choiceFor(r)}
+                                onAssign={(equipmentId) => assignment.assign(r.rideKey, equipmentId)}
+                              />
+                            </td>
+                          )}
                           <td style={{ ...TD_STYLE, fontWeight: 600 }}>{fmt(r.km)}</td>
                           <td style={TD_STYLE}>{fmtInt(r.min)}</td>
                           <td style={TD_STYLE}>{r.kmh ? fmt(r.kmh) : "–"}</td>

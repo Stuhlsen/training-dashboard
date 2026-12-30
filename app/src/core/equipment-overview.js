@@ -100,18 +100,20 @@ export function evaluateEquipment({ equipment, intervals, entries, rides, overri
 /** Wie viele km hat das Dashboard für dieses (neue oder geänderte) Gerät
  *  schon selbst gezählt? null, wenn die Fahrten nicht geladen sind.
  *  @param {WearItem} candidate @param {WearItem[]} equipment @param {Ride[]|null} rides
+ *  @param {Record<string, string>} overrides  von Hand zugeordnete Fahrten
  *  @returns {number|null} */
-export function recordedKmOn(candidate, equipment, rides) {
+export function recordedKmOn(candidate, equipment, rides, overrides) {
   const others = equipment.filter((item) => item.id !== candidate.id);
-  return kmSince(candidate, buildKmLedger(rides, [candidate, ...others], {}), null);
+  return kmSince(candidate, buildKmLedger(rides, [candidate, ...others], overrides), null);
 }
 
 /** Liest den km-Stand eines Geräts am Ende eines Tages ab, gerundet; null,
  *  wenn die Fahrten nicht geladen sind. Ordnet die Fahrten nur einmal zu.
  *  @param {WearItem} device @param {WearItem[]} equipment @param {Ride[]|null} rides
+ *  @param {Record<string, string>} overrides  von Hand zugeordnete Fahrten
  *  @returns {(dateISO: string) => number|null} */
-export function odometerReader(device, equipment, rides) {
-  const ledger = buildKmLedger(rides, equipment, {});
+export function odometerReader(device, equipment, rides, overrides) {
+  const ledger = buildKmLedger(rides, equipment, overrides);
   return (dateISO) =>
     ledger && Math.round(totalKmOf(device, ledger) - kmSince(device, ledger, dateISO));
 }

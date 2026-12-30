@@ -66,6 +66,9 @@ const ALSO_DONE = {
   inspect: ["check_condition", "check_play", "check_torque"],
 };
 
+/** Worauf man fahren kann, draußen wie drinnen. */
+const DEVICE_KINDS = ["bike", "trainer", "smart_bike"];
+
 const rideDate = (ride) => ride.dateISO ?? ride.date;
 const daysBetween = (fromISO, toISO) =>
   Math.round((Date.parse(toISO) - Date.parse(fromISO)) / DAY_MS);
@@ -139,7 +142,7 @@ function shoeFor(ride, inventory, overrides) {
 }
 
 function deviceFor(ride, inventory, overrides) {
-  const override = overrideFor(ride, inventory, overrides, ["bike", "trainer", "smart_bike"]);
+  const override = overrideFor(ride, inventory, overrides, DEVICE_KINDS);
   if (override) return override;
   const kinds = ride.indoor === true ? ["trainer", "smart_bike"] : ["bike"];
   return inventory.find(
@@ -150,6 +153,37 @@ function deviceFor(ride, inventory, overrides) {
   );
 }
 
+/** Rad, Rolle oder Schuh dieser Fahrt: von Hand zugeordnet, sonst der
+ *  Standard. undefined = zählt nirgends. Mit leeren `overrides` = Standard.
+ *  Fahrten ohne Activity-ID brauchen vorher `withRideKeys()`.
+ *  @template {WearItem} T
+ *  @param {Ride} ride @param {T[]} inventory @param {Overrides} overrides
+ *  @returns {T|undefined} */
+export function equipmentFor(ride, inventory, overrides) {
+  const sport = activitySport(ride);
+  if (sport === "run") return shoeFor(ride, inventory, overrides);
+  return sport === "ride" ? deviceFor(ride, inventory, overrides) : undefined;
+}
+
+/** Was sich dieser Fahrt von Hand zuordnen lässt (E6): Räder und Rollen bzw.
+ *  bei Läufen Schuhe, soweit es sie an dem Tag schon und noch gab. Ob drinnen
+ *  oder draußen, schränkt nicht ein: das Feld fehlt an alten Fahrten.
+ *  @template {WearItem} T
+ *  @param {Ride} ride @param {T[]} inventory @returns {T[]} */
+export function assignableEquipment(ride, inventory) {
+  const sport = activitySport(ride);
+  const kinds = sport === "run" ? ["shoe"] : sport === "ride" ? DEVICE_KINDS : [];
+  return inventory.filter(
+    (item) =>
+      kinds.includes(item.kind) &&
+      isWithin(
+        rideDate(ride),
+        item.kind === "shoe" ? item.activeFrom : item.installedAt,
+        item.retiredAt
+      )
+  );
+}
+
 /** Wer bekommt die km dieser Fahrt? (V3) Liefert das Gerät bzw. den Schuh
  *  selbst plus die verschleißenden Teile. Ein Rad auf der Rolle zählt nur
  *  über seine Teile mit, nicht selbst: gefahren ist es ja nicht.
@@ -157,15 +191,9 @@ function deviceFor(ride, inventory, overrides) {
  *  @param {Ride} ride @param {WearItem[]} inventory @param {Overrides} overrides
  *  @param {MountHistory} [mountHistory] @returns {string[]} */
 export function wearTargets(ride, inventory, overrides, mountHistory) {
-  const sport = activitySport(ride);
-  if (sport === "run") {
-    const shoe = shoeFor(ride, inventory, overrides);
-    return shoe ? [shoe.id] : [];
-  }
-  if (sport !== "ride") return [];
-
-  const device = deviceFor(ride, inventory, overrides);
+  const device = equipmentFor(ride, inventory, overrides);
   if (!device) return [];
+  if (device.kind === "shoe") return [device.id];
   const mountedOn = (parentId) => partsMountedOn(parentId, rideDate(ride), inventory, mountHistory);
   // Typ nicht angegeben: Direktantrieb, denn der Antrieb verschleißt immer.
   const groups =

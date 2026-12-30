@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   classifyWeather,
+  columnsFor,
+  equipmentChoice,
   filterRides,
+  keyedRides,
   getPhaseOptions,
   nextSort,
   sortRides,
   DEFAULT_SORT,
 } from "./logbook-view-model";
+import type { Equipment } from "../../api/supabase/equipment";
 
 type Ride = import("../../types.js").Ride;
 
@@ -110,5 +114,66 @@ describe("classifyWeather", () => {
 
   it("rundet die Windgeschwindigkeit", () => {
     expect(classifyWeather({ temp: 18, windSpeed: 12.6, precip: 0 }).windKmh).toBe(13);
+  });
+});
+
+describe("Fahrt umhängen", () => {
+  const item = (over: Partial<Equipment>) =>
+    ({ kind: "bike", isDefault: false, installedAt: null, activeFrom: null, retiredAt: null, ...over }) as Equipment;
+  const gravel = item({ id: "g", name: "Gravel", isDefault: true });
+  const road = item({ id: "r", name: "Rennrad" });
+  const keyed = (over: Partial<Ride> = {}) => ({ ...ride(over), rideKey: "i1" });
+
+  it("keyedRides: Schlüssel zählen über alle Sportarten, gezeigt wird nur eine", () => {
+    const base = { dateISO: "2025-01-01", dataSource: "notion", activityId: undefined };
+    const rides = [ride({ ...base, sport: "run" }), ride({ ...base, sport: "ride" })];
+    expect(keyedRides(rides, "ride").map((r) => r.rideKey)).toEqual(["notion-2025-01-01-2"]);
+  });
+
+  it("columnsFor: Spalte „Rad“ bzw. „Schuhe“ steht hinter dem Typ, sonst fehlt sie", () => {
+    const labels = (sport: "ride" | "run" | null) => columnsFor(sport).map((c) => c.label);
+    expect(labels("ride").slice(3, 5)).toEqual(["Typ", "Rad"]);
+    expect(labels("run").slice(3, 5)).toEqual(["Typ", "Schuhe"]);
+    expect(labels(null)).not.toContain("Rad");
+  });
+
+  it("zeigt den Standard; wer ihn wählt, nimmt die Zuordnung zurück", () => {
+    const choice = equipmentChoice(keyed(), [gravel, road], {});
+    expect(choice).toEqual({
+      value: "g",
+      defaultId: "g",
+      options: [
+        ["g", "Gravel (Standard)"],
+        ["r", "Rennrad"],
+      ],
+    });
+    expect(equipmentChoice(keyed(), [gravel, road], { i1: "r" })?.value).toBe("r");
+  });
+
+  it("ohne Standard gibt es „nicht zugeordnet“", () => {
+    expect(equipmentChoice(keyed(), [road], {})).toEqual({
+      value: "",
+      defaultId: "",
+      options: [
+        ["", "nicht zugeordnet"],
+        ["r", "Rennrad"],
+      ],
+    });
+  });
+
+  it("zeigt eine Zuordnung auch, wenn das Rad an dem Tag nicht mehr zur Wahl stünde", () => {
+    const later = item({ id: "neu", name: "Neues Rad", installedAt: "2026-07-01" });
+    expect(equipmentChoice(keyed(), [gravel, later], {})?.options).toHaveLength(1);
+    expect(equipmentChoice(keyed(), [gravel, later], { i1: "neu" })).toMatchObject({
+      value: "neu",
+      options: [
+        ["g", "Gravel (Standard)"],
+        ["neu", "Neues Rad"],
+      ],
+    });
+  });
+
+  it("nichts Passendes da: keine Auswahl", () => {
+    expect(equipmentChoice(keyed({ sport: "run" }), [gravel, road], {})).toBeNull();
   });
 });

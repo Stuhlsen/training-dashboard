@@ -194,11 +194,13 @@ interface BikeWizardProps {
   bike: Equipment | null;
   equipment: Equipment[];
   rides: Ride[] | null;
+  /** Von Hand zugeordnete Fahrten. */
+  overrides: Record<string, string>;
   todayISO: string;
   onClose: () => void;
 }
 
-export function BikeWizard({ bike, equipment, rides, todayISO, onClose }: BikeWizardProps) {
+export function BikeWizard({ bike, equipment, rides, overrides, todayISO, onClose }: BikeWizardProps) {
   // Einmal beim Öffnen festhalten: Beim Speichern lädt die Liste neu, die
   // Schritte dürfen dann nicht springen.
   const [withParts] = useState(() => !bike || !equipment.some((item) => item.parentId === bike.id));
@@ -215,8 +217,9 @@ export function BikeWizard({ bike, equipment, rides, todayISO, onClose }: BikeWi
         { id: bike?.id ?? "neu", kind: "bike", isDefault, installedAt: state.purchasedOn || null },
         equipment,
         rides,
+        overrides,
       ),
-    [bike?.id, isDefault, state.purchasedOn, equipment, rides],
+    [bike?.id, isDefault, state.purchasedOn, equipment, rides, overrides],
   );
 
   const lastStep = (withParts ? STEP_TITLES.length : STEPS_WITH_PARTS) - 1;

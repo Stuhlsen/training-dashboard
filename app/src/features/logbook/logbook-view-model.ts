@@ -11,7 +11,10 @@
    ============================================================ */
 
 import { weekSortIndex } from "../../core/aggregate.js";
+import { ridesForSport } from "../../core/activity-sport.js";
+import { assignableEquipment, equipmentFor, withRideKeys } from "../../core/equipment-wear.js";
 import { weekIndex } from "../../config";
+import type { Equipment } from "../../api/supabase/equipment";
 
 type Ride = import("../../types.js").Ride;
 
@@ -44,6 +47,58 @@ export const COLUMNS: LogbookColumn[] = [
   { key: "weather", label: "Wetter", noSort: true },
 ];
 
+/** Überschrift der Ausrüstungs-Spalte (Fahrplan 35 E6). */
+export const EQUIPMENT_LABEL = { ride: "Rad", run: "Schuhe" } as const;
+
+/** Alle Spalten; mit `sport` steht das Rad bzw. der Schuh hinter dem Typ. */
+export function columnsFor(sport: keyof typeof EQUIPMENT_LABEL | null): LogbookColumn[] {
+  if (!sport) return COLUMNS;
+  return COLUMNS.flatMap((column) =>
+    column.key === "typ" ? [column, { key: "equipment", label: EQUIPMENT_LABEL[sport], noSort: true }] : [column],
+  );
+}
+
+export type KeyedRide = Ride & { rideKey: string };
+
+/** Fahrten einer Sportart mit ihrem Schlüssel. Der Schlüssel entsteht aus der
+ *  ganzen Liste (s. `withRideKeys`), darum erst danach filtern. */
+export const keyedRides = (ridesAll: Ride[], sport: "ride" | "run" | "swim" | "other"): KeyedRide[] =>
+  ridesForSport(withRideKeys(ridesAll), sport);
+
+export interface EquipmentChoice {
+  /** Gewähltes Gerät; "" = keins. */
+  value: string;
+  /** Wer das wählt, nimmt die Zuordnung zurück; "" = es gibt keinen Standard. */
+  defaultId: string;
+  options: Array<[id: string, label: string]>;
+}
+
+/** Womit wurde diese Fahrt gefahren, und was stünde zur Wahl? null, wenn es
+ *  dafür nichts Passendes gibt. */
+export function equipmentChoice(
+  ride: KeyedRide,
+  equipment: Equipment[],
+  overrides: Record<string, string>,
+): EquipmentChoice | null {
+  const current = equipmentFor(ride, equipment, overrides);
+  const standard = equipmentFor(ride, equipment, {});
+  const assignable = assignableEquipment(ride, equipment);
+  // Ein später geändertes Kaufdatum darf eine Zuordnung nicht verstecken.
+  const items = current && !assignable.includes(current) ? [...assignable, current] : assignable;
+  if (items.length === 0) return null;
+
+  const isOnly = items.length === 1;
+  const options = items.map(({ id, name }): [string, string] => [
+    id,
+    id === standard?.id && !isOnly ? `${name} (Standard)` : name,
+  ]);
+  return {
+    value: current?.id ?? "",
+    defaultId: standard?.id ?? "",
+    options: standard ? options : [["", "nicht zugeordnet"], ...options],
+  };
+}
+
 export type SortDir = "asc" | "desc";
 
 export interface SortState {
@@ -61,7 +116,7 @@ export function getPhaseOptions(rides: Ride[]): string[] {
   return ["Alle", ...phases];
 }
 
-export function filterRides(rides: Ride[], phase: string, search: string): Ride[] {
+export function filterRides<T extends Ride>(rides: T[], phase: string, search: string): T[] {
   let r = rides;
   if (phase !== "Alle") r = r.filter((x) => x.phase === phase);
   if (search) {
@@ -80,7 +135,7 @@ export function nextSort(current: SortState, col: string): SortState {
   return { col, dir: col === "dateISO" ? "desc" : "asc" };
 }
 
-export function sortRides(rides: Ride[], sort: SortState): Ride[] {
+export function sortRides<T extends Ride>(rides: T[], sort: SortState): T[] {
   const sorted = [...rides];
   sorted.sort((a, b) => {
     let va: unknown;
