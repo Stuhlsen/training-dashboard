@@ -1,6 +1,6 @@
 /* Reine three-Helfer für das 3D-Rad: ohne WebGL testbar. */
 
-import { Mesh, type Box3, type MeshStandardMaterial, type Object3D, type PerspectiveCamera, Vector3 } from "three";
+import { Box3, Mesh, type MeshStandardMaterial, type Object3D, type PerspectiveCamera, Vector3 } from "three";
 import type { Tone } from "./scene-appearance";
 
 export type Palette = Record<Tone, string>;
@@ -47,4 +47,29 @@ export function fitDistance(box: Box3, camera: PerspectiveCamera): number {
   const forHeight = size.y / 2 / tangent;
   const forWidth = size.x / 2 / (tangent * camera.aspect);
   return Math.max(forHeight, forWidth) * MARGIN + size.z / 2;
+}
+
+/** Ein Punkt auf der Oberfläche, möglichst nah an der Mitte: bei Kette oder
+ *  Reifen liegt die Mitte selbst in der Luft. */
+export function anchorOf(root: Object3D, bodies: readonly string[]): Vector3 | null {
+  root.updateWorldMatrix(true, true);
+  for (const body of bodies) {
+    const meshes: Mesh[] = [];
+    root.traverse((object) => {
+      if (object instanceof Mesh && bodyNameOf(object) === body) meshes.push(object);
+    });
+    if (meshes.length === 0) continue;
+    const center = meshes.reduce((box, mesh) => box.expandByObject(mesh), new Box3()).getCenter(new Vector3());
+    const point = new Vector3();
+    let nearest: Vector3 | null = null;
+    for (const mesh of meshes) {
+      const position = mesh.geometry.getAttribute("position");
+      for (let i = 0; i < position.count; i++) {
+        point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+        if (!nearest || point.distanceToSquared(center) < nearest.distanceToSquared(center)) nearest = point.clone();
+      }
+    }
+    return nearest;
+  }
+  return null;
 }

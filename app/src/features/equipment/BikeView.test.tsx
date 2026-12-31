@@ -10,11 +10,14 @@ const scene = { fails: false };
 
 vi.mock("./scene/webgl", () => ({ hasWebGL: () => webgl.value }));
 vi.mock("./scene/EquipmentScene", () => ({
-  default: ({ onSelect }: { onSelect: (partType: string | null) => void }) => {
+  default: ({ labels, onSelect }: { labels: Array<{ partType: string; text: string }>; onSelect: (partType: string | null) => void }) => {
     if (scene.fails) throw new Error("Modell lädt nicht");
     return (
       <div>
         <p>3D-Szene</p>
+        {labels.map((label) => (
+          <button key={label.partType} type="button" onClick={() => onSelect(label.partType)}>Schild {label.text}</button>
+        ))}
         <button type="button" onClick={() => onSelect("saddle")}>Sattel antippen</button>
         <button type="button" onClick={() => onSelect("cassette")}>Kassette antippen</button>
       </div>
@@ -60,10 +63,17 @@ describe("BikeView", () => {
     expect(screen.getByText(/Kassette ist an diesem Rad nicht angelegt/)).toBeDefined();
   });
 
-  it("nennt Fälliges auch als Text zum Antippen", async () => {
+  it("gibt jedem fälligen Teil ein Schild, das das Detail öffnet", async () => {
     show();
-    fireEvent.click(await screen.findByRole("button", { name: /Kette.*fällig/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Schild Kette · fällig" }));
     expect(screen.getByText("Detail: Kette")).toBeDefined();
+    expect(screen.queryByRole("button", { name: /Schild Sattel/ })).toBeNull();
+  });
+
+  it("nennt Fälliges ohne Platz im Modell unter dem Rad", async () => {
+    show({ parts: [view("custom", "Schloss", "due")] });
+    fireEvent.click(await screen.findByRole("button", { name: /fällig/ }));
+    expect(screen.getByText("Detail: Schloss")).toBeDefined();
   });
 
   it("sagt bei anderen Radtypen, dass es ein Beispielmodell ist", async () => {

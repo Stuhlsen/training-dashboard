@@ -1,9 +1,10 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import type { BikeType } from "../../api/supabase/equipment";
 import { GHOST_BUTTON_STYLE, META_STYLE, ROW_STYLE, STACK_STYLE, TEXT_STYLE } from "./equipment-styles";
 import { PART_LABELS } from "./equipment-tasks";
 import type { EquipmentItemView } from "./equipment-types";
 import { STATUS_VIEW } from "./equipment-view-model";
+import { BIKE_PARTS } from "./scene/bike-parts-map";
 import { statusByPartType, urgentPartTypes } from "./scene/scene-appearance";
 import { hasWebGL } from "./scene/webgl";
 import { SceneBoundary } from "./SceneBoundary";
@@ -21,6 +22,12 @@ interface BikeViewProps {
   /** Die Liste. */
   children: ReactNode;
 }
+
+/** Ein Schild je fälligem Teil, das im Modell eine Stelle hat. */
+const labelsFor = (parts: EquipmentItemView[]) =>
+  urgentPartTypes(statusByPartType(parts))
+    .filter(([partType]) => partType in BIKE_PARTS)
+    .map(([partType, status]) => ({ partType, status, text: `${PART_LABELS[partType] ?? partType} · ${STATUS_VIEW[status].label}` }));
 
 function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) => void }) {
   return (
@@ -47,6 +54,9 @@ export function BikeView({ parts, bikeType, initialMode, renderPart, children }:
   const [selected, setSelected] = useState<string | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
   const statuses = statusByPartType(parts);
+  const urgent = urgentPartTypes(statuses);
+  // Gleiche Teile, gleiches Array: sonst sucht die Szene ihre Stellen bei jedem Rendern neu.
+  const labels = useMemo(() => labelsFor(parts), [parts]);
   const shown = parts.filter((part) => part.item.partType === selected);
 
   if (!isSupported) return <>{children}</>;
@@ -67,12 +77,12 @@ export function BikeView({ parts, bikeType, initialMode, renderPart, children }:
         <div style={{ ...STACK_STYLE, gap: 10, margin: "10px 0 14px" }}>
           <SceneBoundary onFail={() => setHasFailed(true)}>
             <Suspense fallback={<p style={TEXT_STYLE}>Lade 3D-Rad …</p>}>
-              <EquipmentScene statuses={statuses} selected={selected} onSelect={setSelected} />
+              <EquipmentScene statuses={statuses} selected={selected} labels={labels} onSelect={setSelected} />
             </Suspense>
           </SceneBoundary>
           {bikeType !== "gravel" && <span style={META_STYLE}>Beispielmodell: ein Gravelrad.</span>}
           <div style={ROW_STYLE}>
-            {urgentPartTypes(statuses).map(([partType, status]) => (
+            {urgent.filter(([partType]) => !(partType in BIKE_PARTS)).map(([partType, status]) => (
               <button key={partType} type="button" style={GHOST_BUTTON_STYLE} onClick={() => setSelected(partType)}>
                 <span aria-hidden style={{ color: STATUS_VIEW[status].color }}>● </span>
                 {PART_LABELS[partType] ?? partType} · {STATUS_VIEW[status].label}

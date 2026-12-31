@@ -1,7 +1,7 @@
 /* Das 3D-Rad (Fahrplan 37 E2). Wird nur über React.lazy geladen: three und
    das Modell bleiben aus dem Haupt-Bundle heraus. */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Canvas, useLoader, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Box3, PerspectiveCamera, Vector3, type Group } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -10,6 +10,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import modelUrl from "../assets/bike-gravel.glb?url";
 import { BOX_STYLE, GHOST_BUTTON_STYLE, META_STYLE, ROW_STYLE } from "../equipment-styles";
 import { partTypeOfBody } from "./bike-parts-map";
+import { LabelOverlay, LabelTracker, type PartLabel } from "./PartLabels";
 import { sceneAppearance, type Status } from "./scene-appearance";
 import { applyTones, bodyNameOf, fitDistance } from "./three-bike";
 import { cssColor } from "./webgl";
@@ -23,6 +24,7 @@ const VIEW_DIRECTION = new Vector3(0.18, 0.16, 1).normalize();
 interface SceneProps {
   statuses: Record<string, Status>;
   selected: string | null;
+  labels: PartLabel[];
   onSelect: (partType: string | null) => void;
 }
 
@@ -53,7 +55,9 @@ function Controls({ target, resetCount }: { target: Group; resetCount: number })
   return null;
 }
 
-function Bike({ statuses, selected, onSelect, resetCount }: SceneProps & { resetCount: number }) {
+type BikeProps = SceneProps & { resetCount: number; elements: RefObject<Map<string, HTMLElement>> };
+
+function Bike({ statuses, selected, labels, onSelect, resetCount, elements }: BikeProps) {
   const gltf = useLoader(GLTFLoader, modelUrl, (loader) => loader.setMeshoptDecoder(MeshoptDecoder));
   // Eigene Kopie: ein three-Objekt kann nur in einer Szene hängen.
   const root = useMemo(() => gltf.scene.clone(true), [gltf]);
@@ -79,15 +83,17 @@ function Bike({ statuses, selected, onSelect, resetCount }: SceneProps & { reset
     <>
       <primitive object={root} onClick={onClick} />
       <Controls target={root} resetCount={resetCount} />
+      <LabelTracker root={root} labels={labels} elements={elements} />
     </>
   );
 }
 
 export default function EquipmentScene(props: SceneProps) {
   const [resetCount, setResetCount] = useState(0);
+  const elements = useRef(new Map<string, HTMLElement>());
   return (
     <div>
-      <div style={{ ...BOX_STYLE, padding: 0, height: "clamp(240px, 52vw, 500px)", overflow: "hidden" }}>
+      <div style={{ ...BOX_STYLE, position: "relative", padding: 0, height: "clamp(240px, 52vw, 500px)", overflow: "hidden" }}>
         <Canvas
           frameloop="demand"
           dpr={[1, 2]}
@@ -99,8 +105,9 @@ export default function EquipmentScene(props: SceneProps) {
           <hemisphereLight args={["#ffffff", "#3a342e", 2.4]} />
           <directionalLight position={[2, 3, 4]} intensity={1.8} />
           <directionalLight position={[-3, 2, -4]} intensity={1.2} />
-          <Bike {...props} resetCount={resetCount} />
+          <Bike {...props} resetCount={resetCount} elements={elements} />
         </Canvas>
+        <LabelOverlay labels={props.labels} elements={elements} onSelect={props.onSelect} />
       </div>
       <div style={{ ...ROW_STYLE, justifyContent: "space-between", marginTop: 8 }}>
         <span style={META_STYLE}>Ziehen dreht, Mausrad oder zwei Finger zoomen, Antippen zeigt das Teil.</span>

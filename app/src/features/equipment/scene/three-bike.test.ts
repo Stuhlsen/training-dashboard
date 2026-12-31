@@ -4,7 +4,7 @@
 
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Box3, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { applyTones, bodyNameOf, fitDistance, type Palette } from "./three-bike";
+import { anchorOf, applyTones, bodyNameOf, fitDistance, type Palette } from "./three-bike";
 
 const PALETTE: Palette = { due: "#ff0000", soon: "#ffff00", selected: "#0000ff" };
 
@@ -69,5 +69,19 @@ describe("fitDistance", () => {
     const tall = fitDistance(box, new PerspectiveCamera(30, 0.6));
     expect(tall).toBeGreaterThan(wide);
     expect(wide).toBeGreaterThan(1);
+  });
+});
+
+describe("anchorOf", () => {
+  it("liefert einen Punkt auf dem Teil, nicht die leere Mitte", () => {
+    const { root, links } = model();
+    links.position.set(2, 0, 0);
+    const anchor = anchorOf(root, ["chain_loop"]);
+    expect(anchor).not.toBeNull();
+    expect(Math.abs(anchor!.x - 2)).toBeCloseTo(0.5);
+  });
+
+  it("gibt null, wenn das Bauteil fehlt", () => {
+    expect(anchorOf(model().root, ["gibt_es_nicht"])).toBeNull();
   });
 });
