@@ -2,6 +2,7 @@ import type { Equipment } from "../../api/supabase/equipment";
 import { GlassCard } from "../../components/GlassCard";
 import { HEADING_STYLE } from "../settings/section-styles";
 import { BOX_STYLE, DANGER_BUTTON_STYLE, GHOST_BUTTON_STYLE, META_STYLE, PRIMARY_BUTTON_STYLE, ROW_STYLE, TEXT_STYLE } from "./equipment-styles";
+import { BikeView } from "./BikeView";
 import { BIKE_TYPE_LABELS } from "./equipment-tasks";
 import type { DeviceView, EquipmentItemView } from "./equipment-types";
 import { formatKm, historyHint } from "./equipment-view-model";
@@ -34,6 +35,22 @@ export function DeviceCard(props: DeviceCardProps) {
   const isBike = item.kind === "bike";
   const needsSetup = isBike && parts.length === 0;
   const hint = historyHint(parts);
+  const partRow = (part: EquipmentItemView, isOpen?: boolean) => (
+    <PartRow key={part.item.id} view={part} isOpen={isOpen} onEditPlan={() => onEditPlan(part)} onEdit={() => onEditPart(part.item)} />
+  );
+  const list = (
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 340px), 1fr))",
+        alignItems: "start",
+        gap: 10,
+        margin: "14px 0",
+      }}
+    >
+      {parts.map((part) => partRow(part))}
+    </div>
+  );
   return (
     <GlassCard style={{ padding: "18px 20px" }}>
       <section aria-label={item.name}>
@@ -60,19 +77,18 @@ export function DeviceCard(props: DeviceCardProps) {
         )}
         {hint && <p style={{ ...TEXT_STYLE, ...META_STYLE, marginTop: 12 }}>{hint}</p>}
 
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 340px), 1fr))",
-            alignItems: "start",
-            gap: 10,
-            margin: "14px 0",
-          }}
-        >
-          {parts.map((part) => (
-            <PartRow key={part.item.id} view={part} onEditPlan={() => onEditPlan(part)} onEdit={() => onEditPart(part.item)} />
-          ))}
-        </div>
+        {isBike && parts.length > 0 ? (
+          <BikeView
+            parts={parts}
+            bikeType={item.bikeType}
+            initialMode={item.isDefault ? "3d" : "list"}
+            renderPart={(part) => partRow(part, true)}
+          >
+            {list}
+          </BikeView>
+        ) : (
+          list
+        )}
 
         <div style={ROW_STYLE}>
           {/* Erst einrichten: mit einem einzelnen Teil gälte das Rad schon als

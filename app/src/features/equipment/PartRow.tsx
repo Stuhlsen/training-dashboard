@@ -47,14 +47,16 @@ interface PartRowProps {
   onEditPlan: () => void;
   /** Fehlt bei Schuhen: ihre Verwaltung kommt mit Fahrplan 38. */
   onEdit?: () => void;
+  /** Aufgeklappt, auch wenn nichts drängt. */
+  isOpen?: boolean;
 }
 
 /** Ein Teil (oder Schuh). Dringendes steht offen da, der Rest eingeklappt. */
-export function PartRow({ view, onEditPlan, onEdit }: PartRowProps) {
+export function PartRow({ view, onEditPlan, onEdit, isOpen }: PartRowProps) {
   const { item, status, totalKm, lastService, intervals } = view;
   const subtitle = partSubtitle(item);
   return (
-    <details style={BOX_STYLE} open={status === "due" || status === "soon"}>
+    <details style={BOX_STYLE} open={isOpen || status === "due" || status === "soon"}>
       <summary style={{ cursor: "pointer" }}>
         <span style={{ ...ROW_STYLE, display: "inline-flex", width: "calc(100% - 20px)", justifyContent: "space-between" }}>
           <span style={{ ...TEXT_STYLE, color: "var(--ink)", fontWeight: 600 }}>{item.name}</span>
