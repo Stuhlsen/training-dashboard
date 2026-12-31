@@ -25,6 +25,9 @@ export interface Equipment {
   chainCare: "wax" | "oil" | null;
   tireSetup: "tubeless" | "tube" | null;
   shifting: "mechanical" | "electronic" | null;
+  /** Nur Reifen: Art und Breite für das 3D-Rad (0087). */
+  tireKind: "road" | "gravel" | null;
+  tireWidthMm: number | null;
   notes: string | null;
   isDefault: boolean;
   trainerType: "direct_drive" | "wheel_on" | null;
@@ -54,6 +57,8 @@ export interface PartInput {
   catalogId?: string | null;
   installedAt: string | null;
   startKm: number;
+  tireKind?: Equipment["tireKind"];
+  tireWidthMm?: number | null;
 }
 
 /** Ein Rad mit gesetztem Typ. */
@@ -78,6 +83,8 @@ const COLUMN_BY_FIELD = {
   chainCare: "chain_care",
   tireSetup: "tire_setup",
   shifting: "shifting",
+  tireKind: "tire_kind",
+  tireWidthMm: "tire_width_mm",
   notes: "notes",
   isDefault: "is_default",
   trainerType: "trainer_type",
@@ -218,6 +225,8 @@ export async function createParts(profileId: string, inputs: PartInput[]): Promi
     catalog_id: input.catalogId ?? null,
     installed_at: input.installedAt,
     start_km: input.startKm,
+    tire_kind: input.tireKind ?? null,
+    tire_width_mm: input.tireWidthMm ?? null,
   }));
   const { data, error } = await client.from("equipment").insert(rows).select(COLUMNS);
   if (error) return fail(error.message);

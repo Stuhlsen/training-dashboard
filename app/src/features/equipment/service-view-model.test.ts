@@ -104,6 +104,22 @@ describe("Pflege", () => {
   });
 });
 
+describe("Reifentausch", () => {
+  const tyre = item({ id: "t", kind: "part", partType: "tire_rear", name: "Reifen hinten", parentId: "b", tireKind: "gravel", tireWidthMm: 45 });
+  const tyreContext = { ...context, parts: [tyre], intervals: [] };
+  const tyreSwap = (over: object) => form({ kind: "swap", swaps: [{ ...newSwap("t"), ...over }] });
+  const installed = (over: object) => buildService(tyreSwap(over), tyreContext, null).swaps[0].installed;
+
+  it("nimmt Art und Breite vom neuen Reifen, bei gleichem Modell vom alten", () => {
+    expect(installed({ next: "other", brand: "Demo", model: "Glatt", tireKind: "road", tireWidth: "28" })).toMatchObject({ part: { tireKind: "road", tireWidthMm: 28 } });
+    expect(installed({ next: "same" })).toMatchObject({ part: { tireKind: "gravel", tireWidthMm: 45 } });
+  });
+
+  it("meldet eine unsinnige Breite", () => {
+    expect(serviceErrors(tyreSwap({ next: "other", brand: "Demo", model: "Glatt", tireWidth: "999" }), tyreContext)).toHaveLength(1);
+  });
+});
+
 describe("Tausch", () => {
   const swap = (over: object = {}) => ({ ...newSwap("c"), ...over });
   const swapForm = (...swaps: ServiceForm["swaps"]) => form({ kind: "swap", swaps });

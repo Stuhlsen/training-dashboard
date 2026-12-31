@@ -171,6 +171,8 @@ describe("createParts", () => {
       catalog_id: null,
       installed_at: "2026-10-01",
       start_km: 120,
+      tire_kind: null,
+      tire_width_mm: null,
     });
     expect(rows[1].brand).toBe("Demo");
     expect(Object.keys(rows[1])).toEqual(Object.keys(rows[0]));
@@ -183,6 +185,14 @@ describe("createParts", () => {
     expect(calls).toHaveLength(0);
     capture(null, { message: "RLS" });
     expect(await createParts("p1", [PART])).toMatchObject({ ok: false, error: { message: "RLS" } });
+  });
+});
+
+describe("Reifenfelder", () => {
+  it("schreibt Art und Breite beim Anlegen eines Reifens", async () => {
+    const calls = capture([ROW]);
+    await createParts("p1", [{ parentId: "b1", partType: "tire_rear", name: "Reifen hinten", installedAt: null, startKm: 0, tireKind: "road", tireWidthMm: 28 }]);
+    expect(calls[0].payload).toMatchObject([{ tire_kind: "road", tire_width_mm: 28 }]);
   });
 });
 

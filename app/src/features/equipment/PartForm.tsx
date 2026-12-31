@@ -17,6 +17,8 @@ import {
 } from "./equipment-view-model";
 import { ErrorList, FormActions, SelectField, TextField } from "./form-fields";
 import { PartPicker } from "./PartPicker";
+import { EMPTY_TYRE, isTyre } from "./tyre";
+import { TyreFields } from "./TyreFields";
 import { useSubmit } from "./useSubmit";
 
 interface PartFormProps {
@@ -62,7 +64,7 @@ export function PartForm({ device, part, mountedTypes, isBooked, todayISO, onClo
               label="Welches Teil?"
               value={form.partType}
               options={types.map((type) => [type, PART_LABELS[type]])}
-              onChange={(partType) => onChange({ partType, catalogId: null, brand: "", model: "", variant: "", query: "" })}
+              onChange={(partType) => onChange({ partType, catalogId: null, brand: "", model: "", variant: "", query: "", ...EMPTY_TYRE })}
             />
           )}
           {form.partType === "custom" && <TextField label="Name" value={form.name} onChange={(name) => onChange({ name })} />}
@@ -70,6 +72,7 @@ export function PartForm({ device, part, mountedTypes, isBooked, todayISO, onClo
             <div style={LABEL_STYLE}>Marke und Modell</div>
             <PartPicker key={form.partType} form={form} onChange={onChange} />
           </div>
+          {isTyre(form.partType) && <TyreFields value={form} onChange={onChange} />}
           {isBooked && <p style={{ ...META_STYLE, margin: 0 }}>Wann es eingebaut wurde, steht im Servicebuch.</p>}
           {!isBooked && device.installedAt && (
             <label style={TEXT_STYLE}>

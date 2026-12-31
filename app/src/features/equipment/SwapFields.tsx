@@ -1,6 +1,8 @@
 import { BOX_STYLE, DANGER_BUTTON_STYLE, STACK_STYLE } from "./equipment-styles";
 import { ChoiceField, SelectField } from "./form-fields";
 import { PartPicker } from "./PartPicker";
+import { isTyre } from "./tyre";
+import { TyreFields } from "./TyreFields";
 import { newSwap, slotOptions, slotPartType, stockOptions, swapNextOptions, type ServiceContext, type SwapForm } from "./service-view-model";
 
 interface SwapFieldsProps {
@@ -29,6 +31,9 @@ export function SwapFields({ swap, context, onChange, onRemove }: SwapFieldsProp
               form={{ ...swap, partType: slotPartType(slot, context.parts) ?? "custom" }}
               onChange={({ partType: _partType, ...patch }) => onChange({ ...swap, ...patch })}
             />
+          )}
+          {next === "other" && isTyre(slotPartType(slot, context.parts)) && (
+            <TyreFields value={swap} onChange={(patch) => onChange({ ...swap, ...patch })} />
           )}
           {next === "stock" && (
             <SelectField

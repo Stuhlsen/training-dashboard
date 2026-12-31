@@ -11,6 +11,7 @@ import { defaultIntervalsFor, defaultPartsForSetup, PART_TYPES } from "../../cor
 import { startKmFromOdometer } from "../../core/equipment-overview.js";
 import { fmtDateFull } from "../../core/format.js";
 import { PART_LABELS, TASK_LABELS } from "./equipment-tasks";
+import { EMPTY_TYRE, tyreChoiceOf, tyreError, tyreFields, type TyreChoice } from "./tyre";
 
 type Status = "due" | "soon" | "ok" | "unknown";
 
@@ -266,7 +267,7 @@ export function partPlacement(
 }
 
 /** Welches Produkt ist es? Aus der gemeinsamen Liste oder selbst eingetragen. */
-export interface PartChoice {
+export interface PartChoice extends TyreChoice {
   partType: string;
   brand: string;
   model: string;
@@ -286,7 +287,7 @@ export interface PartFormState extends PartChoice {
 export function partFormFrom(part: Equipment | null, device: Equipment, firstType: string): PartFormState {
   if (!part) {
     const sincePurchase = !!device.installedAt;
-    return { partType: firstType, name: "", brand: "", model: "", variant: "", catalogId: null, query: "", sincePurchase, installedOn: "" };
+    return { partType: firstType, name: "", brand: "", model: "", variant: "", catalogId: null, query: "", ...EMPTY_TYRE, sincePurchase, installedOn: "" };
   }
   return {
     partType: part.partType ?? "custom",
@@ -296,6 +297,7 @@ export function partFormFrom(part: Equipment | null, device: Equipment, firstTyp
     variant: part.variant ?? "",
     catalogId: part.catalogId,
     query: "",
+    ...tyreChoiceOf(part),
     sincePurchase: !!device.installedAt && part.installedAt === device.installedAt,
     installedOn: part.installedAt ?? "",
   };
@@ -310,6 +312,7 @@ export function partErrors(form: PartFormState, part: Equipment | null, todayISO
       !form.brand.trim() &&
       "Wähl einen Treffer aus der Liste oder tipp auf „Selbst eintragen“. Ohne Marke geht es auch: dann leer die Suche.",
     !!form.brand.trim() !== !!form.model.trim() && "Bitte gib Marke und Modell an, oder lass beides leer.",
+    tyreError(form.partType, form.tireWidth),
     !form.sincePurchase &&
       (isDateMissing || form.installedOn > todayISO) &&
       "Bitte gib an, wann das Teil eingebaut wurde. Nicht in der Zukunft.",
@@ -323,6 +326,7 @@ export function buildPartFields(form: PartFormState, device: Equipment, part: Eq
     model: form.model.trim() || null,
     variant: form.variant.trim() || null,
     catalogId: form.catalogId,
+    ...tyreFields(form.partType, form),
     ...partPlacement(device, form.sincePurchase, form.installedOn, part),
   };
 }
