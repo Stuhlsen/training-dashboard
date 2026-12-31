@@ -28,6 +28,7 @@ on:
       - "scripts/**"
       - "supabase/**"
       - "admin-api/**"
+      - ".github/scripts/**"
       - ".github/workflows/publish-images.yml"
 
 permissions:
@@ -35,7 +36,17 @@ permissions:
   packages: write
 
 jobs:
+  # Issue #226: erst alle vier Images bauen und einmal starten. Schlägt eines
+  # fehl, wird keines veröffentlicht.
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: bash .github/scripts/smoke-images.sh
+
   frontend:
+    needs: smoke
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -65,6 +76,7 @@ jobs:
             VITE_APP_VERSION=${{ github.ref_name }}
 
   sync:
+    needs: smoke
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -93,6 +105,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
 
   migrate:
+    needs: smoke
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -120,6 +133,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
 
   admin-api:
+    needs: smoke
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
