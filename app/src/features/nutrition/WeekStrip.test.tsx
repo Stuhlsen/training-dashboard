@@ -71,11 +71,13 @@ describe("WeekStrip", () => {
       const track = within(screen.getByRole("button", { name })).getAllByText("", { selector: "span" })[0];
       return (track.firstChild as HTMLElement).style;
     };
-    expect(bar(/^Mi 14\.10/).width).toBe(`${(2100 / 2300) * 100}%`);
+    // jsdom kürzt Prozentwerte, darum ungefähr statt zeichengenau.
+    expect(parseFloat(bar(/^Mi 14\.10/).width)).toBeCloseTo((2100 / 2300) * 100, 3);
     expect(bar(/^Mi 14\.10/).background).toBe("var(--ok)");
     expect(bar(/^Fr 16\.10/).background).toBe("var(--danger)");
     expect(bar(/^Do 15\.10/).width).toBe("0%");
-    expect(bar(/^Do 15\.10/).background).toBe("transparent");
+    // „Keine Farbe“ liest jsdom 30 als transparent, jsdom 31 als none.
+    expect(["transparent", "none"]).toContain(bar(/^Do 15\.10/).background);
   });
 
   it("Ampelpunkt trägt den Text im Tooltip (nie nur Farbe)", () => {
