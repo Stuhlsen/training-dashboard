@@ -4,7 +4,7 @@
 
 [![Live](https://img.shields.io/badge/live-training--dashboard.clear--solutions--it.com-2ea44f)](https://training-dashboard.clear-solutions-it.com)
 ![Status](https://img.shields.io/badge/status-private%20beta-orange)
-![Tests](https://img.shields.io/badge/tests-3%2C700%2B-blue)
+![Tests](https://img.shields.io/badge/tests-5%2C500%2B-blue)
 ![License](https://img.shields.io/badge/license-proprietary-lightgrey)
 
 🔗 **Live:** [training-dashboard.clear-solutions-it.com](https://training-dashboard.clear-solutions-it.com) — public landing page, dashboard behind login.
@@ -62,6 +62,11 @@ All screenshots show **fictional demo data** from the local demo stack: invented
 - **Four guiding questions** instead of a wall of charts: *Am I getting stronger? Can I handle the load? How do I recover? What is holding me back?* — each with a verdict and synchronized metric traces.
 - Power and pace curves, intensity distribution, aerobic efficiency and HR decoupling, FTP history and forecast, personal records, consistency calendar, periodization compliance.
 
+### Equipment and maintenance
+- **Wear tracking** — bikes, trainers and their parts collect distance from the athlete's rides; maintenance falls due by kilometres, days or hours.
+- **Service book** — every replacement and service job is recorded and stays traceable.
+- **3D bike view** — a rotatable model of a gravel bike colours the parts that are due, labels them and shows hidden ones such as bearings or grease points.
+
 ### Nutrition
 - **Daily fuel targets** derived from body data and the planned sessions, with a safety floor against low energy availability (RED-S).
 - **Meal planning** — day and week plans built from a shared recipe library, intolerance filter, automatic shopping list and a cooking mode with adjustable servings.
@@ -110,7 +115,7 @@ The platform uses **two data paths**:
 
 | Area | Technology |
 |---|---|
-| Frontend | React, TypeScript, Vite, React Query, Framer Motion, custom SVG chart engine |
+| Frontend | React, TypeScript, Vite, React Query, Framer Motion, three.js (React Three Fiber), custom SVG chart engine |
 | Domain logic | Pure, framework-free JavaScript modules with JSDoc types |
 | Backend | PostgreSQL 17, PostgREST, GoTrue (auth, JWT, 2FA), Node.js admin API |
 | Data sync | Node.js service, intervals.icu API, Open-Meteo |
@@ -124,8 +129,8 @@ The platform uses **two data paths**:
 - **Pluggable sports** — zones and metrics per sport live in their own modules (`cycling`, `running`, `swimming`), so a new sport does not touch the core.
 - **Consistent error contract** — every fallible operation returns a typed `Result` (`ok` / `error.code`) instead of throwing across layers.
 - **Runtime schema validation** of all synced data before it reaches the UI.
-- **3,700+ automated tests** across the app, the sync pipeline and the admin API, including golden-master tests for the fitness model and the plan generator, plus a dedicated Row Level Security test suite.
-- **Release discipline** — production runs pinned, versioned images only; every release ships with an auto-generated changelog.
+- **5,500+ automated tests** across the app, the sync pipeline and the admin API, including golden-master tests for the fitness model and the plan generator, plus a dedicated Row Level Security test suite.
+- **Release discipline** — every image is built and started once before anything is published; production runs pinned, versioned images only, and every release ships with an auto-generated changelog.
 
 ## Privacy and security
 
@@ -141,6 +146,7 @@ The platform uses **two data paths**:
 Training Dashboard is in **private beta** and in daily use by a small group of athletes and a coach.
 
 - ✅ Coaching layer, planner, generator, analysis, nutrition, bike fit
+- ✅ Equipment tab with maintenance tracking and 3D bike view
 - ✅ Multi-sport (cycling, running, swimming)
 - ✅ Self-hosted production stack with versioned releases
 - 🔜 Public sign-up — see the [landing page](https://training-dashboard.clear-solutions-it.com) for updates
@@ -149,6 +155,8 @@ Training Dashboard is in **private beta** and in daily use by a small group of a
 ## About
 
 Designed and built by **Alex Müller** — product, architecture, implementation and QA. The project started as a personal training tool and as a real-world practice project during QA training, and grew into a full multi-user platform.
+
+It is built with AI coding agents (Claude Code): every feature starts as a written plan, and agent output is treated like any other code under test.
 
 - 💼 [LinkedIn](https://www.linkedin.com/in/alexander-mueller89)
 - 📁 [QA portfolio](https://github.com/Stuhlsen/Portfolio)
