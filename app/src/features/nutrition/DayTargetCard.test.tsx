@@ -120,7 +120,8 @@ describe("DayTargetCard — Fortschritt und Ampel", () => {
     const bar = screen.getByRole("progressbar");
     expect(bar.getAttribute("aria-valuenow")).toBe("50");
     expect(bar.getAttribute("aria-valuetext")).toBe("1510 von 3021 kcal geplant");
-    expect((bar.firstChild as HTMLElement).style.width).toBe(`${(1510 / 3021) * 100}%`);
+    // jsdom kürzt Prozentwerte, darum ungefähr statt zeichengenau.
+    expect(parseFloat((bar.firstChild as HTMLElement).style.width)).toBeCloseTo((1510 / 3021) * 100, 3);
     expect(screen.getByText("1510 von 3021 kcal geplant")).toBeTruthy();
     expect(screen.getByText("unter der Mindestzufuhr")).toBeTruthy();
     expect(screen.getByText(/Die Summe liegt unter der Mindestzufuhr von 1760 kcal/)).toBeTruthy();
