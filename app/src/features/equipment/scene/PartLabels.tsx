@@ -2,7 +2,7 @@
    Stelle am Rad gerechnet. */
 
 import { useEffect, useMemo, type RefObject } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { invalidate as requestFrame, useFrame, useThree } from "@react-three/fiber";
 import type { Object3D } from "three";
 import { GHOST_BUTTON_STYLE } from "../equipment-styles";
 import { STATUS_VIEW } from "../equipment-view-model";
@@ -73,6 +73,9 @@ export function LabelOverlay({ labels, elements, onSelect }: { labels: PartLabel
             if (!element) return;
             const map = elements.current;
             map.set(partType, element);
+            // Beim ersten Laden ist die Seite kurz versteckt. Kommt das Schild
+            // zurück, zeichnet die Szene von selbst kein neues Bild.
+            requestFrame();
             return () => void map.delete(partType);
           }}
         >

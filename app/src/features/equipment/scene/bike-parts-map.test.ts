@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PART_TYPES } from "../../../core/equipment-defaults.js";
-import { BIKE_PARTS, partTypeOfBody } from "./bike-parts-map";
+import { BIKE_PARTS, HIDDEN_BY, partTypeOfBody } from "./bike-parts-map";
 
 /** Knotennamen aus dem JSON-Teil der .glb-Datei. */
 function modelBodies(): Set<string> {
@@ -21,6 +21,12 @@ describe("Teile im 3D-Modell", () => {
     const bodies = modelBodies();
     expect(listed.filter((name) => !bodies.has(name))).toEqual([]);
     expect(new Set(listed).size).toBe(listed.length);
+  });
+
+  it("verdeckt nur Bauteile, die es im Modell gibt", () => {
+    const bodies = modelBodies();
+    const names = [...Object.keys(HIDDEN_BY), ...Object.values(HIDDEN_BY).flat()];
+    expect(names.filter((name) => !bodies.has(name))).toEqual([]);
   });
 
   it("nennt nur bekannte Teile-Arten", () => {

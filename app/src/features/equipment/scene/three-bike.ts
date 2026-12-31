@@ -1,7 +1,7 @@
 /* Reine three-Helfer für das 3D-Rad: ohne WebGL testbar. */
 
 import { Box3, Mesh, type MeshStandardMaterial, type Object3D, type PerspectiveCamera, Vector3 } from "three";
-import type { Tone } from "./scene-appearance";
+import type { Look, Tone } from "./scene-appearance";
 
 export type Palette = Record<Tone, string>;
 
@@ -9,6 +9,12 @@ export type Palette = Record<Tone, string>;
 const DIM = 0.45;
 const GLOW = 0.35;
 const MARGIN = 1.08;
+/** Darunter ist ein Bauteil nur Kulisse und lässt Antippen durch. */
+const GHOST_LIMIT = 0.2;
+const FOCUS_MARGIN = 1.15;
+const MIN_FOCUS_M = 0.75;
+/** Weiter von der Mitte weg sitzt ein Teil klar auf einer Radseite. */
+const SIDE_M = 0.03;
 
 /** Der Lader legt den Namen am Knoten ab, Teilnetze darunter haben keinen. */
 export function bodyNameOf(object: Object3D | null): string | null {
@@ -19,7 +25,7 @@ export function bodyNameOf(object: Object3D | null): string | null {
 }
 
 /** Jedes Netz bekommt sein eigenes Material, sonst färbten sich Nachbarn mit. */
-function paint(mesh: Mesh, color: string | null) {
+function paint(mesh: Mesh, color: string | null, opacity: number) {
   const original = (mesh.userData.original ??= mesh.material) as MeshStandardMaterial;
   if (mesh.material === original) mesh.material = original.clone();
   const material = mesh.material as MeshStandardMaterial;
@@ -30,13 +36,19 @@ function paint(mesh: Mesh, color: string | null) {
     material.color.copy(original.color).multiplyScalar(DIM);
     material.emissive.set("#000000");
   }
+  const isTransparent = opacity < 1;
+  if (material.transparent !== isTransparent) material.needsUpdate = true;
+  material.transparent = isTransparent;
+  material.opacity = opacity;
+  material.depthWrite = !isTransparent;
+  mesh.userData.isGhost = opacity < GHOST_LIMIT;
 }
 
-export function applyTones(root: Object3D, tones: Record<string, Tone>, palette: Palette) {
+export function applyLooks(root: Object3D, looks: Record<string, Look>, palette: Record<Tone, string>) {
   root.traverse((object) => {
     if (!(object instanceof Mesh)) return;
-    const tone = tones[bodyNameOf(object) ?? ""];
-    paint(object, tone ? palette[tone] : null);
+    const look = looks[bodyNameOf(object) ?? ""];
+    paint(object, look?.tone ? palette[look.tone] : null, look?.opacity ?? 1);
   });
 }
 
@@ -49,17 +61,27 @@ export function fitDistance(box: Box3, camera: PerspectiveCamera): number {
   return Math.max(forHeight, forWidth) * MARGIN + size.z / 2;
 }
 
+export function meshesOf(root: Object3D, bodies: readonly string[]): Mesh[] {
+  root.updateWorldMatrix(true, true);
+  const meshes: Mesh[] = [];
+  root.traverse((object) => {
+    if (object instanceof Mesh && bodies.includes(bodyNameOf(object) ?? "")) meshes.push(object);
+  });
+  return meshes;
+}
+
+export function boxOf(root: Object3D, bodies: readonly string[]): Box3 | null {
+  const box = meshesOf(root, bodies).reduce((result, mesh) => result.expandByObject(mesh), new Box3());
+  return box.isEmpty() ? null : box;
+}
+
 /** Ein Punkt auf der Oberfläche, möglichst nah an der Mitte: bei Kette oder
  *  Reifen liegt die Mitte selbst in der Luft. */
 export function anchorOf(root: Object3D, bodies: readonly string[]): Vector3 | null {
-  root.updateWorldMatrix(true, true);
   for (const body of bodies) {
-    const meshes: Mesh[] = [];
-    root.traverse((object) => {
-      if (object instanceof Mesh && bodyNameOf(object) === body) meshes.push(object);
-    });
-    if (meshes.length === 0) continue;
-    const center = meshes.reduce((box, mesh) => box.expandByObject(mesh), new Box3()).getCenter(new Vector3());
+    const meshes = meshesOf(root, [body]);
+    const center = boxOf(root, [body])?.getCenter(new Vector3());
+    if (!center) continue;
     const point = new Vector3();
     let nearest: Vector3 | null = null;
     for (const mesh of meshes) {
@@ -72,4 +94,16 @@ export function anchorOf(root: Object3D, bodies: readonly string[]): Vector3 | n
     return nearest;
   }
   return null;
+}
+
+/** Wohin die Kamera für diese Stelle fährt und von wo sie schaut. */
+export function focusView(box: Box3, from: Vector3, camera: PerspectiveCamera) {
+  const target = box.getCenter(new Vector3());
+  const distance = Math.max(fitDistance(box, camera) * FOCUS_MARGIN, MIN_FOCUS_M);
+  const direction = from.clone().normalize();
+  if (Math.abs(target.z) > SIDE_M) {
+    direction.z = Math.sign(target.z) * Math.max(Math.abs(direction.z), 0.8);
+    direction.normalize();
+  }
+  return { target, direction, distance };
 }

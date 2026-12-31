@@ -4,7 +4,7 @@
 
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Box3, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { anchorOf, applyTones, bodyNameOf, fitDistance, type Palette } from "./three-bike";
+import { anchorOf, applyLooks, boxOf, bodyNameOf, focusView, fitDistance, type Palette } from "./three-bike";
 
 const PALETTE: Palette = { due: "#ff0000", soon: "#ffff00", selected: "#0000ff" };
 
@@ -32,21 +32,31 @@ describe("bodyNameOf", () => {
   });
 });
 
-describe("applyTones", () => {
+describe("applyLooks", () => {
   it("färbt das Fällige, dunkelt den Rest ab und kehrt sauber zurück", () => {
     const { root, links, frame } = model();
-    applyTones(root, { chain_loop: "due" }, PALETTE);
+    applyLooks(root, { chain_loop: { tone: "due", opacity: 1 } }, PALETTE);
     expect(colorOf(links)).toBe("ff0000");
     const dimmed = colorOf(frame);
     expect(dimmed).not.toBe("808080");
 
-    applyTones(root, {}, PALETTE);
+    applyLooks(root, {}, PALETTE);
     expect(colorOf(links)).toBe(dimmed);
     expect(colorOf(frame)).toBe(dimmed);
   });
+
+  it("macht durchsichtig, merkt sich das fürs Antippen und nimmt es zurück", () => {
+    const { root, frame } = model();
+    applyLooks(root, { frame_part: { tone: null, opacity: 0.1 } }, PALETTE);
+    const material = frame.material as MeshStandardMaterial;
+    expect([material.transparent, material.opacity, material.depthWrite]).toEqual([true, 0.1, false]);
+    expect(frame.userData.isGhost).toBe(true);
+    applyLooks(root, {}, PALETTE);
+    expect([material.transparent, material.opacity, material.depthWrite, frame.userData.isGhost]).toEqual([false, 1, true, false]);
+  });
 });
 
-describe("applyTones bei geteiltem Material", () => {
+describe("applyLooks bei geteiltem Material", () => {
   it("teilt kein Material zwischen Netzen", () => {
     const shared = new MeshStandardMaterial();
     const root = new Group();
@@ -55,7 +65,7 @@ describe("applyTones bei geteiltem Material", () => {
     const b = new Mesh(new BoxGeometry(), shared);
     b.userData.name = "frame_part";
     root.add(a, b);
-    applyTones(root, { chain_loop: "due" }, PALETTE);
+    applyLooks(root, { chain_loop: { tone: "due", opacity: 1 } }, PALETTE);
     expect(colorOf(a)).toBe("ff0000");
     expect(colorOf(b)).not.toBe("ff0000");
   });
@@ -83,5 +93,32 @@ describe("anchorOf", () => {
 
   it("gibt null, wenn das Bauteil fehlt", () => {
     expect(anchorOf(model().root, ["gibt_es_nicht"])).toBeNull();
+  });
+});
+
+describe("boxOf", () => {
+  it("umschließt nur die genannten Bauteile", () => {
+    const { root, links } = model();
+    links.position.set(2, 0, 0);
+    expect(boxOf(root, ["chain_loop"])!.getCenter(new Vector3()).x).toBeCloseTo(2);
+    expect(boxOf(root, ["gibt_es_nicht"])).toBeNull();
+  });
+});
+
+describe("focusView", () => {
+  const camera = new PerspectiveCamera(30, 2);
+  const tiny = (z: number) => new Box3().setFromCenterAndSize(new Vector3(0.5, 0.4, z), new Vector3(0.01, 0.01, 0.01));
+
+  it("rückt nah heran, aber nie zu nah", () => {
+    const { distance, target } = focusView(tiny(0), new Vector3(0, 0, 1), camera);
+    expect(target.x).toBeCloseTo(0.5);
+    expect(distance).toBeGreaterThanOrEqual(0.4);
+    expect(distance).toBeLessThan(1);
+  });
+
+  it("schaut von der Seite, auf der das Teil sitzt", () => {
+    expect(focusView(tiny(-0.08), new Vector3(0.2, 0.1, 1), camera).direction.z).toBeLessThan(0);
+    expect(focusView(tiny(0.08), new Vector3(0.2, 0.1, 1), camera).direction.z).toBeGreaterThan(0);
+    expect(focusView(tiny(0), new Vector3(0, 0, -1), camera).direction.z).toBeLessThan(0);
   });
 });

@@ -3,64 +3,40 @@
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Canvas, useLoader, useThree, type ThreeEvent } from "@react-three/fiber";
-import { Box3, PerspectiveCamera, Vector3, type Group } from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import modelUrl from "../assets/bike-gravel.glb?url";
 import { BOX_STYLE, GHOST_BUTTON_STYLE, META_STYLE, ROW_STYLE } from "../equipment-styles";
-import { partTypeOfBody } from "./bike-parts-map";
+import { BIKE_PARTS, partTypeOfBody } from "./bike-parts-map";
+import { Controls } from "./Controls";
 import { LabelOverlay, LabelTracker, type PartLabel } from "./PartLabels";
 import { sceneAppearance, type Status } from "./scene-appearance";
-import { applyTones, bodyNameOf, fitDistance } from "./three-bike";
+import { applyLooks, bodyNameOf } from "./three-bike";
+import { applyTyreShapes } from "./tyre-shape";
+import type { TyreShapes } from "./tyre-spec";
 import { cssColor } from "./webgl";
 
 /** Mehr Weg ist kein Antippen mehr, sondern Drehen. */
 const TAP_SLOP_PX = 6;
-const MIN_DISTANCE_M = 0.2;
-/** Leicht von vorn und oben, Antriebsseite zum Betrachter. */
-const VIEW_DIRECTION = new Vector3(0.18, 0.16, 1).normalize();
 
 interface SceneProps {
   statuses: Record<string, Status>;
   selected: string | null;
   labels: PartLabel[];
+  tyres: TyreShapes;
   onSelect: (partType: string | null) => void;
-}
-
-/** Drehen und Zoomen; setzt die Kamera beim Start und bei `resetCount` neu. */
-function Controls({ target, resetCount }: { target: Group; resetCount: number }) {
-  const camera = useThree((state) => state.camera);
-  const canvas = useThree((state) => state.gl.domElement);
-  const invalidate = useThree((state) => state.invalidate);
-
-  useEffect(() => {
-    const box = new Box3().setFromObject(target);
-    const center = box.getCenter(new Vector3());
-    const distance = fitDistance(box, camera as PerspectiveCamera);
-    camera.position.copy(center).addScaledVector(VIEW_DIRECTION, distance);
-    const controls = new OrbitControls(camera, canvas);
-    controls.target.copy(center);
-    controls.zoomToCursor = true;
-    controls.minDistance = MIN_DISTANCE_M;
-    controls.maxDistance = distance * 1.5;
-    // Senkrecht wischen scrollt weiter die Seite.
-    if (controls.domElement) controls.domElement.style.touchAction = "pan-y";
-    controls.addEventListener("change", () => invalidate());
-    controls.update();
-    invalidate();
-    return () => controls.dispose();
-  }, [camera, canvas, invalidate, target, resetCount]);
-
-  return null;
 }
 
 type BikeProps = SceneProps & { resetCount: number; elements: RefObject<Map<string, HTMLElement>> };
 
-function Bike({ statuses, selected, labels, onSelect, resetCount, elements }: BikeProps) {
+function Bike({ statuses, selected, labels, tyres, onSelect, resetCount, elements }: BikeProps) {
   const gltf = useLoader(GLTFLoader, modelUrl, (loader) => loader.setMeshoptDecoder(MeshoptDecoder));
   // Eigene Kopie: ein three-Objekt kann nur in einer Szene hängen.
-  const root = useMemo(() => gltf.scene.clone(true), [gltf]);
+  const root = useMemo(() => {
+    const copy = gltf.scene.clone(true);
+    applyTyreShapes(copy, tyres);
+    return copy;
+  }, [gltf, tyres]);
   const invalidate = useThree((state) => state.invalidate);
 
   useEffect(() => {
@@ -69,20 +45,22 @@ function Bike({ statuses, selected, labels, onSelect, resetCount, elements }: Bi
       soon: cssColor("--warn", "#ecc94b"),
       selected: cssColor("--accent", "#5aa2e6"),
     };
-    applyTones(root, sceneAppearance(statuses, selected), palette);
+    applyLooks(root, sceneAppearance(statuses, selected), palette);
     invalidate();
   }, [root, statuses, selected, invalidate]);
 
   const onClick = (event: ThreeEvent<MouseEvent>) => {
     event.stopPropagation();
     if (event.delta > TAP_SLOP_PX) return;
-    onSelect(partTypeOfBody(bodyNameOf(event.object) ?? ""));
+    // Durch Durchscheinendes tippt man hindurch.
+    const hit = event.intersections.find(({ object }) => !object.userData.isGhost)?.object ?? event.object;
+    onSelect(partTypeOfBody(bodyNameOf(hit) ?? ""));
   };
 
   return (
     <>
       <primitive object={root} onClick={onClick} />
-      <Controls target={root} resetCount={resetCount} />
+      <Controls target={root} resetCount={resetCount} focus={BIKE_PARTS[selected ?? ""] ?? null} />
       <LabelTracker root={root} labels={labels} elements={elements} />
     </>
   );
@@ -111,7 +89,14 @@ export default function EquipmentScene(props: SceneProps) {
       </div>
       <div style={{ ...ROW_STYLE, justifyContent: "space-between", marginTop: 8 }}>
         <span style={META_STYLE}>Ziehen dreht, Mausrad oder zwei Finger zoomen, Antippen zeigt das Teil.</span>
-        <button type="button" style={GHOST_BUTTON_STYLE} onClick={() => setResetCount((count) => count + 1)}>
+        <button
+          type="button"
+          style={GHOST_BUTTON_STYLE}
+          onClick={() => {
+            props.onSelect(null);
+            setResetCount((count) => count + 1);
+          }}
+        >
           Ansicht zurücksetzen
         </button>
       </div>

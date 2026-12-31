@@ -76,6 +76,20 @@ describe("BikeView", () => {
     expect(screen.getByText("Detail: Schloss")).toBeDefined();
   });
 
+  it("lässt auch Verstecktes über die Auswahl ansteuern", async () => {
+    show();
+    await screen.findByText("3D-Szene");
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "headset" } });
+    expect(screen.getByText(/Steuersatz.*nicht angelegt/)).toBeDefined();
+  });
+
+  it("sagt bei Teilen ohne eigene Form, dass sie ein Beispiel ist", async () => {
+    const own = { item: { id: "s", partType: "saddle", name: "Sattel", brand: "Demo", model: "Eins", catalogId: null }, status: "ok" } as EquipmentItemView;
+    show({ parts: [own] });
+    fireEvent.click(await screen.findByRole("button", { name: "Sattel antippen" }));
+    expect(screen.getByText(/Form ist ein Beispiel/)).toBeDefined();
+  });
+
   it("sagt bei anderen Radtypen, dass es ein Beispielmodell ist", async () => {
     show({ bikeType: "road" });
     expect(await screen.findByText(/Beispielmodell/)).toBeDefined();
