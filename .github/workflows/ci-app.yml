@@ -14,10 +14,9 @@ on:
     paths:
       - "app/**"
       - ".github/workflows/ci-app.yml"
+  # Ohne "paths": "app" ist auf main eine Pflicht-Prüfung. Startet sie nicht,
+  # wartet der PR ewig. Ohne Änderung unter app/ endet der Job sofort grün.
   pull_request:
-    paths:
-      - "app/**"
-      - ".github/workflows/ci-app.yml"
 
 permissions:
   contents: read
@@ -31,8 +30,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      # Im PR ist HEAD der Merge-Commit, HEAD^1 die Basis. Scheitert der
+      # Vergleich, wird sicherheitshalber getestet.
+      - name: Hat sich die App geändert?
+        id: changes
+        working-directory: .
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ] ||
+            ! git diff --quiet HEAD^1 HEAD -- app .github/workflows/ci-app.yml; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/setup-node@v7
+        if: steps.changes.outputs.run == 'true'
         with:
           node-version: 24
           cache: npm
@@ -41,17 +54,21 @@ jobs:
       # Anders als im Repo-Root braucht /app/ echte Dependencies (Vite, React,
       # Vitest) — deshalb npm ci gegen das versionierte package-lock.json.
       - name: Dependencies (npm ci)
+        if: steps.changes.outputs.run == 'true'
         run: npm ci
 
       # vitest run über beide Projekte: "core" (node) und "app" (jsdom),
       # s. Kommentar in app/vite.config.ts.
       - name: Unit-Tests (Vitest)
+        if: steps.changes.outputs.run == 'true'
         run: npm test
 
       - name: Lint (ESLint)
+        if: steps.changes.outputs.run == 'true'
         run: npm run lint
 
       # Enthält den Typecheck (tsc -b) — deckt u.a. ab, dass die portierte
       # core-Schicht per allowJs für die TS-Seite auflösbar bleibt.
       - name: Build (tsc -b + vite build)
+        if: steps.changes.outputs.run == 'true'
         run: npm run build

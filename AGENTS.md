@@ -24,10 +24,13 @@ Zwei getrennte Teile im selben Repo, mit eigenen Tests und eigenem CI-Job:
   `app/README.md`.
 
 GitHub Actions: `ci.yml` (Root: npm test + ESLint + Fallow), `ci-app.yml`
-(`/app/`, nur bei Änderungen unter `app/**`: Vitest, ESLint, Build),
+(`/app/`, startet bei jedem PR, weil
+`app` Pflicht-Prüfung ist; Vitest, ESLint, Build laufen nur bei Änderungen
+unter `app/**`),
 `publish-images.yml` (baut vier GHCR-Images — frontend, sync, migrate,
 admin-api — Push nach `main` = `latest`, `v*`-Tag = versioniert + GitHub
-Release, PR = nur Bauen), `check-version-tag.yml` (informational, kein
+Release, PR = nur Bauen; vorher startet
+`.github/scripts/smoke-images.sh` jedes Image einmal), `check-version-tag.yml` (informational, kein
 `exit 1`: warnt, wenn `app/`/`scripts/`/`supabase/`/`admin-api/` ohne neuen
 `v*`-Tag auf `main` landen — apps01 deployt nur gepinnte Tags, nie `latest`).
 Der Datensync läuft **nicht** in Actions, sondern als Dauer-Container auf

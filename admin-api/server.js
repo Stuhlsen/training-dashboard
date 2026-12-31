@@ -311,7 +311,23 @@ const server = http.createServer(async (req, res) => {
   sendJson(res, 404, { ok: false, error: { code: "NOT_FOUND", message: "not found" } });
 });
 
+/** Kürzer als die 10 s, nach denen podman hart beendet. */
+const SHUTDOWN_GRACE_MS = 5000;
+
+// Als PID 1 im Container ignoriert node SIGTERM sonst (Issue #263).
+function shutdownOnSignal(target, proc = process) {
+  const stop = () => {
+    target.close(() => proc.exit(0));
+    // Offene Keep-alive-Verbindungen würden close() aufhalten.
+    target.closeIdleConnections();
+    setTimeout(() => proc.exit(0), SHUTDOWN_GRACE_MS).unref();
+  };
+  proc.once("SIGTERM", stop);
+  proc.once("SIGINT", stop);
+}
+
 if (require.main === module) {
+  shutdownOnSignal(server);
   if (!ENV.SUPER_ADMIN_IDS) {
     console.warn("SUPER_ADMIN_ID nicht gesetzt: jeder Admin darf weitere Admins anlegen");
   }
@@ -320,4 +336,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server };
+module.exports = { server, shutdownOnSignal };
