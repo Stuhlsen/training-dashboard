@@ -51,6 +51,19 @@ const wizard = (over: Partial<WizardState> = {}): WizardState => ({
   ...over,
 });
 
+describe("Reifen im Teil-Formular", () => {
+  const tyre = part({ partType: "tire_rear", name: "Reifen hinten", tireKind: "road", tireWidthMm: 28, installedAt: "2026-01-01", startKm: 0 });
+  const device = { kind: "bike", installedAt: null, startKm: 0 } as Equipment;
+
+  it("zeigt das Gespeicherte, speichert es wieder und prüft die Breite", () => {
+    const form = partFormFrom(tyre, device, "tire_rear");
+    expect(form).toMatchObject({ tireKind: "road", tireWidth: "28" });
+    expect(buildPartFields({ ...form, tireKind: "gravel", tireWidth: "45" }, device, tyre)).toMatchObject({ tireKind: "gravel", tireWidthMm: 45 });
+    expect(partErrors({ ...form, tireWidth: "5" }, tyre, "2026-12-29")).toHaveLength(1);
+    expect(partFormFrom(null, device, "tire_front")).toMatchObject({ tireKind: "", tireWidth: "" });
+  });
+});
+
 describe("Bezeichnungen", () => {
   it("jede Teile-Art und jede Tätigkeit hat genau einen deutschen Text", () => {
     expect(Object.keys(PART_LABELS).sort()).toEqual([...PART_TYPES].sort());

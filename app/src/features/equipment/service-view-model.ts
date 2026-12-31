@@ -18,6 +18,7 @@ import { fmtDateFull } from "../../core/format.js";
 import { PART_LABELS, TASK_LABELS } from "./equipment-tasks";
 import type { DeviceView, EquipmentItemView } from "./equipment-types";
 import { formatKm, formatNumber, parseNumber, partSubtitle, taskLabel, type PartChoice } from "./equipment-view-model";
+import { EMPTY_TYRE, tyreChoiceOf, tyreError, tyreFields } from "./tyre";
 
 export const KIND_LABELS: Record<ServiceEntryKind, string> = { care: "Pflege", swap: "Tausch", workshop: "Werkstatt" };
 
@@ -76,6 +77,7 @@ export const newSwap = (slot: string): SwapForm => ({
   variant: "",
   catalogId: null,
   query: "",
+  ...EMPTY_TYRE,
 });
 
 export const serviceForm = (kind: ServiceEntryKind, todayISO: string, swapPartId = ""): ServiceForm => ({
@@ -194,6 +196,7 @@ function swapInstall(swap: SwapForm, old: Equipment | undefined, form: ServiceFo
   if (swap.next === "none") return null;
   if (swap.next === "stock" || !old) return { existingId: swap.stockId };
   const source = swap.next === "same" ? old : swap;
+  const tyre = tyreFields(old.partType, swap.next === "same" ? tyreChoiceOf(old) : swap);
   return {
     part: {
       parentId: context.device.id,
@@ -203,6 +206,7 @@ function swapInstall(swap: SwapForm, old: Equipment | undefined, form: ServiceFo
       model: source.model?.trim() || null,
       variant: source.variant?.trim() || null,
       catalogId: source.catalogId,
+      ...tyre,
       installedAt: form.date,
       startKm: 0,
     },
@@ -262,6 +266,7 @@ function swapErrors(swaps: SwapForm[], { parts }: ServiceContext): string[] {
         !(swap.brand.trim() && swap.model.trim()) &&
         `${nameOf(swap)}: Wähl das neue Teil aus der Liste oder trag Marke und Modell selbst ein.`,
     ),
+    ...swaps.map((swap) => swap.next === "other" && tyreError(slotPartType(swap.slot, parts), swap.tireWidth)),
   ].filter(isText);
 }
 
