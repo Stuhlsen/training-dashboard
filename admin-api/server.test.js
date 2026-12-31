@@ -34,7 +34,7 @@ process.env.POSTGREST_INTERNAL_URL = "http://postgrest";
 process.env.GOTRUE_INTERNAL_URL = "http://gotrue";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "srv-key";
 
-const { server } = require("./server.js");
+const { server, shutdownOnSignal } = require("./server.js");
 
 // Mock-Fetch, die PostgREST-/GoTrue-interne Calls abdeckt
 function mockFetch() {
@@ -182,7 +182,7 @@ test("invite: isAdmin=true ohne SUPER_ADMIN_ID -> 200 (Fallback, jeder Admin)", 
   const src = `
 const http = require("node:http");
 // server.js importieren — ENV wird jetzt ohne SUPER_ADMIN_ID gelesen
-const { server } = require("./server.js");
+const { server, shutdownOnSignal } = require("./server.js");
 const token = "${TOKEN_OTHER}";
 globalThis.fetch = async (url, options) => {
   if (url.includes("profiles_visible")) return { ok: true, status: 200, json: async () => [{ is_admin: true }] };
@@ -222,3 +222,18 @@ server.listen(0, "127.0.0.1", () => {
   assert.equal(result.body.ok, true);
   fs.unlinkSync(script);
 });
+// Issue #263: podman stop darf nicht in SIGKILL oder einem Fehlercode enden.
+for (const signal of ["SIGTERM", "SIGINT"]) {
+  test(`${signal} schließt den Server und endet mit 0`, async () => {
+    const own = http.createServer(() => {});
+    await new Promise((resolve) => own.listen(0, resolve));
+    const proc = new (require("node:events").EventEmitter)();
+    const exited = new Promise((resolve) => (proc.exit = resolve));
+
+    shutdownOnSignal(own, proc);
+    proc.emit(signal);
+
+    assert.equal(await exited, 0);
+    assert.equal(own.listening, false);
+  });
+}

@@ -58,7 +58,10 @@ CHILD_PID=""
 terminate() {
   echo "[sync] Beende (Signal empfangen)" >&2
   [ -n "$CHILD_PID" ] && kill -TERM "$CHILD_PID" 2>/dev/null
-  exit 143
+  # Der Dauerlauf endet hier planmäßig (Deploy, Backup, Neustart). Nur ein
+  # abgebrochener Einzellauf meldet weiter das Signal.
+  [ "${SYNC_ONESHOT:-false}" = "true" ] && exit 143
+  exit 0
 }
 trap terminate TERM INT
 
